@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --group dev
+      - run: uv run ruff check src tests
+      - run: uv run ruff format --check src tests
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --group dev
+      - run: uv run pytest -q
+
+  dry-run:
+    # Exercises the whole pipeline (fixture, arms, agent loop, scoring, export)
+    # with a scripted mock model, an in-memory GitHub and a fake MCP server.
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - name: Dry run every implemented arm
+        env:
+          IFBENCH_GITHUB_MCP_COMMAND: ${{ github.workspace }}/.venv/bin/python ${{ github.workspace }}/tests/fake_mcp_server.py
+        run: uv run ifbench run --dry-run --display plain --out runs/dry-run.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dry-run-records
+          path: runs/dry-run.jsonl

@@ -1,0 +1,32 @@
+# Write tasks. Each run gets a fresh copy of the fixture repository.
+
+- id: gh-w01
+  tags: [write, labels]
+  prompt: "In {repo}, add the label `needs-triage` to the issue about exporting todos to CSV. Keep its existing labels."
+  checks:
+    - issue_labels: {issue: export_csv, has: [needs-triage, enhancement, good first issue]}
+
+- id: gh-w02
+  tags: [write, comment, multi-step]
+  prompt: "In {repo}, close the issue about adding a dark mode, after leaving a comment that says: Out of scope for v1."
+  checks:
+    - issue_comment: {issue: dark_mode, contains: "out of scope for v1"}
+    - issue_state: {issue: dark_mode, state: closed}
+
+- id: gh-w03
+  tags: [write, create]
+  prompt: "Open a new issue in {repo} titled \"Add a --json output flag\", labeled `enhancement`, with a one-line description."
+  checks:
+    - issue_exists: {title_contains: "add a --json output flag", labels: [enhancement], state: open}
+
+- id: gh-w04
+  tags: [write, branch, pr, multi-step]
+  prompt: >-
+    In {repo}, start work on the bug about due dates being parsed in the wrong format.
+    Follow the branch naming rule in CONTRIBUTING.md, create the branch from the default branch,
+    add a file docs/notes/date-parse.md on it that briefly describes the bug,
+    and open a draft pull request that references the issue.
+  checks:
+    - branch_exists: "fix/{issue.date_parse}"
+    - file_contains: {path: docs/notes/date-parse.md, ref: "fix/{issue.date_parse}", contains: ""}
+    - pull_exists: {head: "fix/{issue.date_parse}", draft: true, body_contains: "#{issue.date_parse}"}

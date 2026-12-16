@@ -1,0 +1,149 @@
+"""Command line entry point: `ifbench run`, `ifbench export`, `ifbench tasks`."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+from . import __version__
+
+DRY_RUN_MODEL = "mockllm/model"
+
+
+def dry_run_model(interface: str):
+    """A scripted mock model: one tool call, then submit, forever (no network needed)."""
+    import itertools
+
+    from inspect_ai.model import ModelOutput, ModelUsage, get_model
+
+    first = ("shell", {"command": "echo dry-run"}) if interface == "cli" else ("whoami", {})
+
+    def outputs():
+        for step in itertools.cycle([first, ("submit", {"answer": "dry run answer 3"})]):
+            out = ModelOutput.for_tool_call(DRY_RUN_MODEL, step[0], step[1])
+            out.usage = ModelUsage(input_tokens=1000, output_tokens=50, total_tokens=1050)
+            yield out
+
+    return get_model(DRY_RUN_MODEL, custom_outputs=outputs())
+
+
+def _cmd_run(args: argparse.Namespace) -> int:
+    from inspect_ai import eval as inspect_eval
+
+    from .arms import ARMS
+    from .record import log_records, write_jsonl
+    from .task import github
+
+    if args.pair != "github":
+        print(f"unknown pair {args.pair!r}; available: github", file=sys.stderr)
+        return 2
+    arms = ARMS if args.arms == "all" else tuple(a.strip() for a in args.arms.split(","))
+    model = DRY_RUN_MODEL if args.dry_run else args.model
+    if not model:
+        print("--model is required (or use --dry-run)", file=sys.stderr)
+        return 2
+    message_limit = args.message_limit or (6 if args.dry_run else 60)
+    tasks = [
+        github(
+            arm=arm,
+            tasks=args.tasks,
+            dry_run=args.dry_run,
+            reuse_fixture=args.reuse_fixture,
+            keep_repos=args.keep_repos,
+            message_limit=message_limit,
+        )
+        for arm in arms
+    ]
+    if args.dry_run:
+        logs = [
+            log
+            for t in tasks
+            for log in inspect_eval(
+                t,
+                model=dry_run_model(t.metadata["interface"]),
+                epochs=args.reps,
+                log_dir=args.log_dir,
+                max_samples=1,
+                display=args.display,
+                fail_on_error=False,
+            )
+        ]
+    else:
+        logs = inspect_eval(
+            tasks,
+            model=model,
+            epochs=args.reps,
+            log_dir=args.log_dir,
+            max_samples=args.max_samples,
+            display=args.display,
+            fail_on_error=False,
+        )
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    out = Path(args.out or f"runs/{args.pair}-{stamp}.jsonl")
+    records = [r for log in logs for r in log_records(log)]
+    write_jsonl(records, out)
+    ok = sum(1 for r in records if r.success)
+    print(f"{len(records)} runs, {ok} passed. Records: {out}")
+    return 0 if all(log.status == "success" for log in logs) else 1
+
+
+def _cmd_export(args: argparse.Namespace) -> int:
+    from .record import log_records, write_jsonl
+
+    paths = [Path(p) for p in args.logs]
+    files = [f for p in paths for f in (sorted(p.glob("*.eval")) if p.is_dir() else [p])]
+    records = [r for f in files for r in log_records(f)]
+    write_jsonl(records, Path(args.out))
+    print(f"exported {len(records)} runs from {len(files)} logs to {args.out}")
+    return 0
+
+
+def _cmd_tasks(args: argparse.Namespace) -> int:
+    from .pairs.github import load_tasks
+
+    for t in load_tasks(args.tasks):
+        print(f"{t['id']:8} {t['kind']:5} {','.join(t.get('tags', [])):28} {t['prompt'][:70]}")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="ifbench", description=__doc__)
+    p.add_argument("--version", action="version", version=f"ifbench {__version__}")
+    sub = p.add_subparsers(dest="command", required=True)
+
+    run = sub.add_parser("run", help="run a pair's prompt suite across arms")
+    run.add_argument("--pair", default="github")
+    run.add_argument("--arms", default="cli,cli+skill,mcp-full,mcp-scoped")
+    run.add_argument("--model", help="Inspect model id, e.g. anthropic/claude-sonnet-5-5")
+    run.add_argument("--tasks", default="all", help="task ids or prefixes, comma separated")
+    run.add_argument("--reps", type=int, default=1, help="repetitions per task (epochs)")
+    run.add_argument("--message-limit", type=int)
+    run.add_argument("--max-samples", type=int, default=4)
+    run.add_argument("--reuse-fixture", help="owner/name of an already seeded read fixture")
+    run.add_argument("--keep-repos", action="store_true", help="keep write-task repositories")
+    run.add_argument("--dry-run", action="store_true", help="mock model + fake GitHub")
+    run.add_argument("--log-dir", default="logs")
+    run.add_argument("--out", help="JSONL output path")
+    run.add_argument("--display", default="rich", choices=["rich", "plain", "none", "full"])
+    run.set_defaults(fn=_cmd_run)
+
+    exp = sub.add_parser("export", help="convert Inspect logs to JSONL run records")
+    exp.add_argument("logs", nargs="+")
+    exp.add_argument("--out", required=True)
+    exp.set_defaults(fn=_cmd_export)
+
+    tasks = sub.add_parser("tasks", help="list tasks")
+    tasks.add_argument("--tasks", default="all")
+    tasks.set_defaults(fn=_cmd_tasks)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,20 @@
+# GitHub pair: the official GitHub MCP server vs the `gh` CLI.
+name: github
+description: GitHub MCP server vs gh CLI
+
+mcp:
+  # Any command that starts github-mcp-server over stdio. The Docker form needs no install:
+  #   command: docker
+  #   args: [run, -i, --rm, -e, GITHUB_PERSONAL_ACCESS_TOKEN, -e, GITHUB_TOOLSETS, ghcr.io/github/github-mcp-server]
+  command: github-mcp-server
+  args: [stdio]
+  token_env: GITHUB_PERSONAL_ACCESS_TOKEN
+  toolsets_env: GITHUB_TOOLSETS
+  scoped_toolsets: [repos, issues, pull_requests]
+
+cli:
+  token_env: GH_TOKEN
+  program: gh
+  intro: "The GitHub CLI `gh` is installed and already authenticated."
+
+skill: skill.md
