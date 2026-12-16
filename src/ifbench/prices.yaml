@@ -3,6 +3,14 @@
 # Every entry names its source and the date it was read. Add models by PR.
 # cache_write is the 5-minute cache write price where the provider has one.
 
+claude-fable-5-2:
+  input: 8.00
+  output: 40.00
+  cache_read: 0.20
+  cache_write: 10.00     # 1.25 x input
+  source: Anthropic model table (cached 2026-11-03); verify at https://platform.claude.com/docs/en/about-claude/pricing
+  as_of: 2026-11-03
+
 claude-opus-5-5:
   input: 4.00
   output: 20.00

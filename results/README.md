@@ -24,3 +24,14 @@ Skipped, and why:
 - GitHub pair: no sandbox `IFBENCH_GITHUB_TOKEN` is set, and a personal login is not used for it.
 
 One rep per task: treat differences between arms as indicative, not significant.
+
+Re-scored after the run: task `pg-r02` rejected any answer that mentioned "books", so
+every arm failed it while naming the right category (toys) and only citing books as the
+runner-up. The check now looks for the top category under the documented revenue rule;
+the five recorded answers were re-scored with `scripts/rescore.py` (exact for read tasks)
+and carry a `rescored` field. All 130 runs now pass.
+
+Cost: `cost_usd` is the API-equivalent price from `prices.yaml` (Claude Fable 5.2 added
+after the run, so the records were priced afterwards). Claude Code's own estimate is kept
+in `reported_cost_usd`; it is about 1.5x higher, most likely because Claude Code writes
+its prompt cache with the 1-hour TTL, billed above the 5-minute price used here.
