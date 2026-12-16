@@ -1,12 +1,13 @@
 name: report
 
-# Publishes the HTML report to GitHub Pages. Runs committed under results/
-# (JSONL run records) are reported; with none, the page is a labelled dry-run demo.
+# Publishes the site to GitHub Pages: landing page, docs (docs/*.md) and the benchmark
+# report built from results/*.jsonl. With no results, the benchmark page is a labelled
+# dry-run demo.
 # Needs Settings > Pages > Source: GitHub Actions.
 on:
   push:
     branches: [main]
-    paths: ["results/**.jsonl"]
+    paths: ["results/**", "docs/**", "src/ifbench/report/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -25,7 +26,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv sync
-      - name: Build report
+      - name: Build site
         env:
           IFBENCH_GITHUB_MCP_COMMAND: ${{ github.workspace }}/.venv/bin/python ${{ github.workspace }}/tests/fake_mcp_server.py
         run: |
@@ -33,10 +34,10 @@ jobs:
           files=(results/*.jsonl)
           if [ ${#files[@]} -gt 0 ]; then
             unset IFBENCH_GITHUB_MCP_COMMAND
-            uv run ifbench report "${files[@]}" --out site
+            uv run ifbench site "${files[@]}" --out site
           else
             uv run ifbench run --dry-run --display none --arms cli,mcp-full,mcp-scoped --out runs/demo.jsonl
-            uv run ifbench report runs/demo.jsonl --out site --title "ifbench demo report" \
+            uv run ifbench site runs/demo.jsonl --out site --demo \
               --note "Demo only: scripted mock model, fake GitHub and fake MCP server. No benchmark results are published yet."
           fi
       - uses: actions/upload-pages-artifact@v3

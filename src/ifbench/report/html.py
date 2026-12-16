@@ -117,7 +117,180 @@ def _summary_tables(arms: dict[str, list[Record]], baseline: str) -> str:
 
 def _table(head: tuple[str, ...], rows: list[str]) -> str:
     th = "".join(f"<th>{_e(h)}</th>" for h in head)
-    return f"<table><thead><tr>{th}</tr></thead><tbody>{''.join(rows)}</tbody></table>"
+    return (
+        f'<div class="table-scroll"><table><thead><tr>{th}</tr></thead>'
+        f"<tbody>{''.join(rows)}</tbody></table></div>"
+    )
+
+
+FAMILY_LABEL = {"cli": "CLI", "mcp": "MCP direct", "proxy": "MCP via leanproxy"}
+GITHUB_URL = "https://github.com/mmornati/ifbench"
+
+
+def family(arm: str) -> str:
+    """Interface family of an arm, the identity the charts color by."""
+    if arm.startswith("cli"):
+        return "cli"
+    return "proxy" if "proxy" in arm else "mcp"
+
+
+def _arm_order(arms: Any, baseline: str) -> list[str]:
+    return sorted(arms, key=lambda a: (a != baseline, family(a) != "cli", family(a), a))
+
+
+def group_insights(arms: dict[str, list[Record]], baseline: str = BASELINE) -> dict[str, Any]:
+    """Per-arm headline numbers for one (pair, model, track) group."""
+    base = arms.get(baseline, [])
+    rows = []
+    for arm in _arm_order(arms, baseline):
+        s = arm_stats(arms[arm])
+        rows.append({
+            "arm": arm,
+            "family": family(arm),
+            "n": s["n"],
+            "success": s["success"],
+            "ratio": paired_ratio(arms[arm], base, _tokens) if base else math.nan,
+            "tokens": _median_total(arms[arm]),
+            "cost": s["cost"][0],
+            "failed": s["tool_error_rate"],
+            "calls": s["tool_calls"],
+            "time": s["time"],
+        })  # fmt: skip
+    return {"baseline": baseline, "arms": rows}
+
+
+def _median_total(records: list[Record]) -> float:
+    values = sorted(_tokens(r) for r in records)
+    if not values:
+        return math.nan
+    mid = len(values) // 2
+    return values[mid] if len(values) % 2 else (values[mid - 1] + values[mid]) / 2
+
+
+def findings(ins: dict[str, Any]) -> list[tuple[str, str]]:
+    """Up to four data-driven one-liners: (big number, explanation)."""
+    rows, base = ins["arms"], ins["baseline"]
+    out: list[tuple[str, str]] = []
+    costed = [r for r in rows if not math.isnan(r["cost"])]
+    if costed:
+        cheap = min(costed, key=lambda r: r["cost"])
+        cheapest = f"cheapest median run: <code>{_e(cheap['arm'])}</code>"
+        out.append((f"${cheap['cost']:.3f}", cheapest))
+    ratios = [r for r in rows if r["arm"] != base and not math.isnan(r["ratio"])]
+    if ratios:
+        worst = max(ratios, key=lambda r: r["ratio"])
+        out.append(
+            (
+                f"{worst['ratio']:.2f}x",
+                f"<code>{_e(worst['arm'])}</code> tokens vs <code>{_e(base)}</code>, "
+                "the hungriest arm (per-task median)",
+            )
+        )
+        best = min(ratios, key=lambda r: r["ratio"])
+        if best is not worst:
+            out.append(
+                (
+                    f"{best['ratio']:.2f}x",
+                    f"<code>{_e(best['arm'])}</code> comes closest to "
+                    f"<code>{_e(base)}</code> on tokens",
+                )
+            )
+    if rows:
+        lo = min(r["success"] for r in rows)
+        hi = max(r["success"] for r in rows)
+        text = "every arm passed every task" if lo == 1 else "success rate range across arms"
+        out.append((f"{lo:.0%}" if lo == hi else f"{lo:.0%}–{hi:.0%}", text))
+    return out[:4]
+
+
+def _fmt_num(value: float, kind: str) -> str:
+    if value is None or (isinstance(value, float) and math.isnan(value)):
+        return "–"
+    if kind == "ratio":
+        return f"{value:.2f}x"
+    if kind == "usd":
+        return f"${value:.3f}"
+    if kind == "pct":
+        return f"{value:.0%}"
+    if kind == "s":
+        return f"{value:.1f} s"
+    return f"{value:,.0f}"
+
+
+CHARTS = (
+    ("ratio", "ratio", "Tokens vs baseline",
+     "Per-task median of total tokens, relative to {base}. Lower is leaner."),
+    ("cost", "usd", "Cost per run", "Median API-equivalent cost of one run. Lower is cheaper."),
+    ("success", "pct", "Success rate", "Share of runs whose deterministic checks passed."),
+    ("failed", "pct", "Failed tool calls",
+     "Share of tool calls that returned an error. Lower is cleaner."),
+)  # fmt: skip
+
+
+def _chart(
+    rows: list[dict[str, Any]], key: str, kind: str, title: str, hint: str, base: str
+) -> str:
+    values = [r[key] for r in rows if not math.isnan(r[key])]
+    top = max(values) if values else 0
+    top = top or 1
+    lines = []
+    for r in rows:
+        v = r[key]
+        width = 0 if math.isnan(v) else max(v / top * 100, 0.6)
+        tip = (
+            f"{_fmt_num(v, kind)}|{r['arm']} · {FAMILY_LABEL[r['family']]}|"
+            f"{r['n']} runs · {r['success']:.0%} success · {_fmt_num(r['tokens'], 'n')} tokens"
+            f" · {_fmt_num(r['cost'], 'usd')}"
+        )
+        cls = "name base" if r["arm"] == base else "name"
+        lines.append(
+            f'<div class="{cls}">{_e(r["arm"])}</div><div class="track">'
+            f'<div class="bar {r["family"]}" style="width:calc({width:.1f}% - 64px)" tabindex="0" '
+            f'data-tip="{_e(tip)}" aria-label="{_e(r["arm"])}: {_e(_fmt_num(v, kind))}"></div>'
+            f'<span class="val">{_e(_fmt_num(v, kind))}</span></div>'
+        )
+    return (
+        f'<div class="card chart"><h3>{_e(title)}</h3>'
+        f'<p class="hint">{_e(hint.format(base=base))}</p>'
+        f'<div class="bars">{"".join(lines)}</div></div>'
+    )
+
+
+def _legend(rows: list[dict[str, Any]]) -> str:
+    fams = [f for f in ("cli", "mcp", "proxy") if any(r["family"] == f for r in rows)]
+    return (
+        '<div class="legend">'
+        + "".join(f'<span><i class="{f}"></i>{FAMILY_LABEL[f]}</span>' for f in fams)
+        + "</div>"
+    )
+
+
+def _group_section(name: str, arms: dict[str, list[Record]], baseline: str, anchor: str) -> str:
+    ins = group_insights(arms, baseline)
+    fs = "".join(
+        f'<div class="finding"><div class="big">{big}</div><p>{text}</p></div>'
+        for big, text in findings(ins)
+    )
+    charts = "".join(
+        _chart(ins["arms"], key, kind, title, hint, baseline) for key, kind, title, hint in CHARTS
+    )
+    n = sum(len(v) for v in arms.values())
+    return (
+        f'<section class="block" id="{_e(anchor)}"><div class="wrap">'
+        f'<span class="pill">{n} runs</span>'
+        f'<h2 class="title">{_e(name)}</h2>'
+        f'<p class="section-sub">{len(arms)} arms, same tasks, same model. '
+        "Hover a bar for details.</p>"
+        f'<div class="findings">{fs}</div>{_legend(ins["arms"])}'
+        f'<div class="grid2">{charts}</div>'
+        f'<details class="more"><summary>Full statistics and reasoning quality</summary>'
+        f"{_summary_tables(arms, baseline)}</details>"
+        f"</div></section>"
+    )
+
+
+def _slug(name: str) -> str:
+    return "".join(c if c.isalnum() else "-" for c in name.lower()).strip("-")
 
 
 def render_html(
@@ -126,16 +299,18 @@ def render_html(
     baseline: str = BASELINE,
     title: str = "ifbench results",
     note: str | None = None,
+    nav: str | None = None,
 ) -> str:
+    """Render the report. `nav` is the site root (e.g. "../") when the page is part of
+    the published site; without it the page links only to the repository."""
     analyze_records(records)
     groups: dict[str, dict[str, list[Record]]] = defaultdict(lambda: defaultdict(list))
     for r in records:
         groups[_group(r)][r["arm"]].append(r)
 
-    sections = []
-    for name, arms in sorted(groups.items()):
-        sections.append(f"<h2>{_e(name)} track</h2>{_summary_tables(arms, baseline)}")
-
+    sections = [
+        _group_section(name, arms, baseline, _slug(name)) for name, arms in sorted(groups.items())
+    ]
     data = {
         "baseline": baseline,
         "records": [_clip(r) for r in records],
@@ -149,20 +324,53 @@ def render_html(
     css = (ASSETS / "report.css").read_text()
     script = (ASSETS / "report.js").read_text()
     note_html = f'<p class="note">{_e(note)}</p>' if note else ""
+
+    ok = sum(1 for r in records if r.get("success") is True)
+    pairs = sorted({r["pair"] for r in records})
+    models = sorted({r["model"] for r in records})
+    arms_all = {r["arm"] for r in records}
+    tiles = [
+        ("Runs", f"{len(records):,}", f"{len({r['task_id'] for r in records})} distinct tasks"),
+        ("Pairs", str(len(pairs)), ", ".join(pairs) or "–"),
+        ("Arms", str(len(arms_all)), "interfaces compared"),
+        ("Success", f"{ok / len(records):.0%}" if records else "–", f"{ok} runs passed"),
+        ("Models", str(len(models)), ", ".join(m.split("/")[-1] for m in models) or "–"),
+    ]
+    tiles_html = "".join(
+        f'<div class="tile"><div class="label">{_e(a)}</div><div class="value">{_e(b)}</div>'
+        f'<div class="sub">{_e(c)}</div></div>'
+        for a, b, c in tiles
+    )
+    jump = " · ".join(f'<a href="#{_e(_slug(n))}">{_e(n)}</a>' for n in sorted(groups))
+    if nav is not None:
+        links = (
+            f'<a href="{nav}">Home</a><a href="{nav}docs/">Docs</a>'
+            f'<a class="on" href="{nav}bench/">Benchmark</a><a href="{GITHUB_URL}">GitHub</a>'
+        )
+        brand = f'<a class="brand" href="{nav}">if<span>bench</span></a>'
+    else:
+        links = f'<a href="{GITHUB_URL}">GitHub</a>'
+        brand = '<span class="brand">if<span>bench</span></span>'
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{_e(title)}</title><style>{css}</style></head>
 <body>
-<h1>{_e(title)}</h1>
-<p class="muted">{len(records)} runs · generated {generated} · ifbench {__version__} ·
-medians with 95% bootstrap intervals, success with Wilson intervals, token ratios are
-per-task medians against <code>{_e(baseline)}</code>.</p>
-{note_html}
-{"".join(sections) or "<p>No runs.</p>"}
-<h2>Transcripts</h2>
-<p class="muted">Pick a task to compare every arm's run side by side. Red calls failed;
-badges mark static reasoning errors (hover for details).</p>
+<header class="topbar"><div class="wrap">{brand}<nav>{links}</nav></div></header>
+<section class="hero"><div class="wrap">
+<span class="eyebrow">Benchmark results</span>
+<h1>MCP or CLI? <span class="grad">Measured, not guessed.</span></h1>
+<p class="lede">The same agent, the same tasks, one interface at a time. Tokens, cost,
+success and every reasoning slip, recorded run by run.</p>
+<div class="tiles">{tiles_html}</div>
+<p class="faint">{jump}</p>
+</div></section>
+<div class="wrap">{note_html}</div>
+{"".join(sections) or '<div class="wrap"><p>No runs.</p></div>'}
+<section class="block" id="transcripts"><div class="wrap">
+<h2 class="title">Transcripts, side by side</h2>
+<p class="section-sub">Pick a task to compare every arm's run. Red calls failed;
+badges mark reasoning errors (hover for details).</p>
 <div class="controls">
 <label>Group <select id="group"></select></label>
 <label>Task <select id="task"></select></label>
@@ -170,6 +378,12 @@ badges mark static reasoning errors (hover for details).</p>
 </div>
 <div id="prompt" class="prompt"></div>
 <div id="runs" class="cols"></div>
+</div></section>
+<footer class="foot"><div class="wrap">{len(records)} runs · generated {generated} ·
+ifbench {__version__} · medians with 95% bootstrap intervals, success with Wilson intervals,
+token ratios are per-task medians against <code>{_e(baseline)}</code>. Cost is the
+API-equivalent price of the reported tokens.</div></footer>
+<div id="tip" role="status"></div>
 <script type="application/json" id="data">{payload}</script>
 <script>{script}</script>
 </body></html>
@@ -183,10 +397,11 @@ def write_report(
     baseline: str = BASELINE,
     title: str = "ifbench results",
     note: str | None = None,
+    nav: str | None = None,
 ) -> Path:
     out = Path(out)
     if out.suffix != ".html":
         out = out / "index.html"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(render_html(records, tasks, baseline, title, note), encoding="utf-8")
+    out.write_text(render_html(records, tasks, baseline, title, note, nav), encoding="utf-8")
     return out
