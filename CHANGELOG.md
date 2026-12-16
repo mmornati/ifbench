@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Website: `ifbench site` builds the GitHub Pages site (landing page with live headline numbers, docs rendered from `docs/*.md`, benchmark page); the Pages workflow now runs on docs and report changes too.
+- Report redesign: headline findings, bar charts per metric colored by interface family (CLI, MCP, MCP via proxy) with tooltips, full tables folded under the charts.
+- README rewritten and split into guides under `docs/`.
+
 - Postgres pair: Postgres MCP Pro vs psql, 16 read and 10 write tasks on a seeded shop
   schema, one private database per evaluation, SQL-computed checks
 - Pairs are pluggable: credentials as templates in pair.yaml, `--pair` on run, native and

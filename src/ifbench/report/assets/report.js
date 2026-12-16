@@ -62,3 +62,21 @@ $('#group').onchange = onGroup; $('#task').onchange = render; $('#epoch').onchan
 const hash = decodeURIComponent(location.hash.slice(1));
 if (groups.length) { onGroup(); }
 if (hash && [...$('#task').options].some(o => o.value === hash)) { $('#task').value = hash; render(); }
+// Bar tooltips: value first, then arm and context. Built with textContent only.
+const tip = document.getElementById('tip');
+function showTip(el, x, y) {
+  const [value, ...rest] = (el.dataset.tip || '').split('|');
+  tip.replaceChildren();
+  const strong = document.createElement('strong'); strong.textContent = value; tip.append(strong);
+  rest.forEach(line => { const d = document.createElement('div'); d.textContent = line; tip.append(d); });
+  tip.style.display = 'block';
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(x + 14, innerWidth - w - 8) + 'px';
+  tip.style.top = Math.max(8, y - h - 12) + 'px';
+}
+document.querySelectorAll('[data-tip]').forEach(el => {
+  el.addEventListener('pointermove', e => showTip(el, e.clientX, e.clientY));
+  el.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+  el.addEventListener('focus', () => { const r = el.getBoundingClientRect(); showTip(el, r.right, r.top); });
+  el.addEventListener('blur', () => { tip.style.display = 'none'; });
+});

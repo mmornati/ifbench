@@ -1,0 +1,34 @@
+# Pairs: MCP server vs CLI
+
+A *pair* is one service reachable two ways: through its MCP server and through its CLI. Each pair brings its own fixture, tasks and deterministic checks.
+
+| Pair | MCP server | CLI | Tasks | Fixture |
+| --- | --- | --- | --- | --- |
+| `github` | [github-mcp-server](https://github.com/github/github-mcp-server) v1.14 | `gh` | 20 read, 10 write | A seeded repository in a sandbox account; one private repository per write task |
+| `postgres` | [Postgres MCP Pro](https://github.com/crystaldba/postgres-mcp) 0.3 (9 tools) | `psql` | 16 read, 10 write | A private database per evaluation with a seeded `shop` schema |
+
+The two pull in opposite directions. github-mcp-server exposes about 50 tools with large schemas, so tool-definition overhead dominates. Postgres MCP Pro has nine small tools, so the comparison shifts to how well each interface helps the model discover a schema and write correct SQL. Several Postgres tasks only work if the agent reads the documentation stored in the database (table comments).
+
+## Tasks
+
+Tasks live in `src/ifbench/pairs/<pair>/tasks/{read,write}.yaml`. Prompts never name a tool or a command. Each task lists deterministic checks that read the state back (an answer, a repository, a table), and the test suite requires a reference solution that passes them, so a broken task fails CI.
+
+```bash
+uv run ifbench tasks --pair postgres
+```
+
+## Adding a pair
+
+A pair is one directory under `src/ifbench/pairs/<name>/`:
+
+| File | Purpose |
+| --- | --- |
+| `pair.yaml` | How to start the MCP server, which CLI program the shell allows, env templates (`{token}`, `{url}`) filled from the pair's credentials |
+| `tasks/read.yaml`, `tasks/write.yaml` | Prompts with `{...}` placeholders and their checks |
+| `skill.md` | CLI recipes for the `cli+skill` arm |
+| `mcp_tools.json` | Tool snapshot for the quality checks (`scripts/snapshot_mcp_tools.py`) |
+| `__init__.py` | A `PairEnv` (credentials, fixture per task, checks, cleanup) and `PAIR`; add the name to `PAIR_NAMES` |
+
+The Postgres pair is the smaller example to copy. Every arm, the subscription track, the proxy arms, the quality analysis and the report work for a new pair with no further code.
+
+Candidates we would like next: Playwright, Kubernetes (`kubectl`), Jira (`acli`), Terraform, Sentry, Home Assistant. Contributions welcome.

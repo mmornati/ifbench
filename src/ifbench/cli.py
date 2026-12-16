@@ -224,6 +224,19 @@ def _cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_site(args: argparse.Namespace) -> int:
+    from .record import read_jsonl
+    from .report.site import build_site
+
+    records = [r for p in args.records for r in read_jsonl(Path(p))]
+    written = build_site(
+        records, Path(args.out), Path(args.docs), all_task_prompts(),
+        baseline=args.baseline, note=args.note, demo=args.demo,
+    )  # fmt: skip
+    print(f"wrote {len(written)} files to {args.out}")
+    return 0
+
+
 def _cmd_tasks(args: argparse.Namespace) -> int:
     from .pairs import get_pair
 
@@ -291,6 +304,17 @@ def build_parser() -> argparse.ArgumentParser:
     rep.add_argument("--title", default="ifbench results")
     rep.add_argument("--note", help="banner text, e.g. how the runs were made")
     rep.set_defaults(fn=_cmd_report)
+
+    site = sub.add_parser("site", help="GitHub Pages site: landing page, docs and report")
+    site.add_argument("records", nargs="*", help="JSONL files (none: landing without results)")
+    site.add_argument("--out", required=True, help="output directory")
+    site.add_argument("--docs", default="docs", help="directory of Markdown docs")
+    site.add_argument("--baseline", default="cli")
+    site.add_argument("--note", help="banner text on the benchmark page")
+    site.add_argument(
+        "--demo", action="store_true", help="records are a dry run: no landing-page numbers"
+    )
+    site.set_defaults(fn=_cmd_site)
 
     exp = sub.add_parser("export", help="convert Inspect logs to JSONL run records")
     exp.add_argument("logs", nargs="+")
