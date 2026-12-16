@@ -226,3 +226,12 @@ def test_skill_recipes_are_valid_gh():
     commands = re.findall(r"`([^`]*gh [^`]*)`", text)
     assert len(commands) > 10
     assert {c: check_shell(c) for c in commands if check_shell(c)} == {}
+
+
+def test_passthrough_prefixed_names_resolve():
+    calls = [{"tool": "mcp__github-proxy__github__list_issues", "mcp": True,
+              "arguments": {"owner": "o", "repo": "r"}}]  # fmt: skip
+    q = analyze_record(
+        record(arm="mcp-proxy-passthrough", calls=calls, track="subscription"), TOOLS
+    )
+    assert q["counts"] == {}

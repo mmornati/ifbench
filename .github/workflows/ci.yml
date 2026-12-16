@@ -75,8 +75,10 @@ jobs:
           go install github.com/mmornati/leanproxy-mcp@latest
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - run: uv sync --group dev
-      - name: Proxy and search arm tests
-        run: uv run pytest -q tests/test_dry_run.py
+      - name: Install Postgres MCP server
+        run: ./scripts/install_postgres_mcp.sh
+      - name: Proxy and search arm tests (GitHub fake server, real Postgres MCP)
+        run: uv run pytest -q tests/test_dry_run.py tests/test_postgres.py -k "dry or leanproxy or search or proxy"
       - name: Dry run every arm
         env:
           IFBENCH_GITHUB_MCP_COMMAND: ${{ github.workspace }}/.venv/bin/python ${{ github.workspace }}/tests/fake_mcp_server.py

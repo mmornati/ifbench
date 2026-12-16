@@ -43,6 +43,8 @@ Only the arm's own process gets the service credential, so an agent cannot quiet
 | `mcp-proxy` | The `mcp-full` server behind [leanproxy-mcp](https://github.com/mmornati/leanproxy-mcp) in router mode, response governor on |
 | `mcp-proxy-raw` | Same proxy with the response governor off, to separate schema savings from result trimming |
 
+The proxy arms work for every pair: ifbench writes a leanproxy config with the pair's MCP server as the only upstream (for Postgres, `postgres-mcp` with the run's database URL, passed through an environment variable rather than the file), so nothing has to be added to your own leanproxy setup.
+
 `mcp+search` is a provider-neutral version of tool search, so the comparison does not depend on which vendor's tool search a model supports. leanproxy-mcp runs with a private temporary HOME, so your own proxy state never leaks into a run; point `IFBENCH_LEANPROXY_COMMAND` at the binary if it is not on `PATH`.
 
 ## Models

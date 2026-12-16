@@ -95,6 +95,15 @@ def resolve_mcp(call: dict[str, Any], track: str) -> tuple[str, Any] | None:
     return name, call.get("arguments")
 
 
+def unprefix(name: str, tools: dict[str, Any]) -> str:
+    """leanproxy passthrough lists tools as `<server>__<tool>`; map back to the tool."""
+    if name not in tools and "__" in name:
+        bare = name.split("__", 1)[1]
+        if bare in tools:
+            return bare
+    return name
+
+
 def _key(call: dict[str, Any]) -> str:
     return json.dumps([call.get("tool"), call.get("arguments")], sort_keys=True, default=str)
 
@@ -112,7 +121,7 @@ def analyze_record(record: dict[str, Any], tools: dict[str, Any] | None) -> dict
         if command:
             static = check_shell(command)
         elif tools is not None and (target := resolve_mcp(call, track)):
-            static = check_mcp_call(target[0], target[1], tools)
+            static = check_mcp_call(unprefix(target[0], tools), target[1], tools)
         for f in static:
             findings.append({**f, "call": index, "failed": bool(call.get("failed"))})
         if call.get("failed") and not static:

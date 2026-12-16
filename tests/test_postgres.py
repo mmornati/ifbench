@@ -189,3 +189,31 @@ async def test_postgres_mcp_server_answers(pg_env):
             "execute_sql", {"sql": "SELECT count(*) AS n FROM shop.customers"}
         )
         assert "80" in "".join(getattr(c, "text", "") for c in result.content)
+
+
+@pytest.mark.parametrize("exposure", ["router", "passthrough"])
+async def test_postgres_mcp_through_leanproxy(pg_env, exposure):
+    """The mcp-proxy arms: leanproxy-mcp spawns postgres-mcp from the generated config."""
+    import os
+
+    if not (shutil.which("postgres-mcp") and shutil.which("leanproxy-mcp")):
+        pytest.skip("postgres-mcp and leanproxy-mcp needed")
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    from ifbench.arms import leanproxy_command
+
+    command, args, env = leanproxy_command(CONFIG, pg_env.credentials, True, exposure)
+    params = StdioServerParameters(command=command, args=args, env={**os.environ, **env})
+    sql = {"sql": "SELECT count(*) AS n FROM shop.customers"}
+    async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+        await session.initialize()
+        names = {t.name for t in (await session.list_tools()).tools}
+        if exposure == "router":
+            assert {"search_tools", "invoke_tool"} <= names
+            args_ = {"server": "postgres", "tool": "execute_sql", "arguments": sql}
+            result = await session.call_tool("invoke_tool", args_)
+        else:
+            assert "postgres__execute_sql" in names
+            result = await session.call_tool("postgres__execute_sql", sql)
+    assert "80" in "".join(getattr(c, "text", "") for c in result.content)
