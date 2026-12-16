@@ -1,0 +1,54 @@
+name: report
+
+# Publishes the HTML report to GitHub Pages. Runs committed under results/
+# (JSONL run records) are reported; with none, the page is a labelled dry-run demo.
+# Needs Settings > Pages > Source: GitHub Actions.
+on:
+  push:
+    branches: [main]
+    paths: ["results/**.jsonl"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - name: Build report
+        env:
+          IFBENCH_GITHUB_MCP_COMMAND: ${{ github.workspace }}/.venv/bin/python ${{ github.workspace }}/tests/fake_mcp_server.py
+        run: |
+          shopt -s nullglob
+          files=(results/*.jsonl)
+          if [ ${#files[@]} -gt 0 ]; then
+            unset IFBENCH_GITHUB_MCP_COMMAND
+            uv run ifbench report "${files[@]}" --out site
+          else
+            uv run ifbench run --dry-run --display none --arms cli,mcp-full,mcp-scoped --out runs/demo.jsonl
+            uv run ifbench report runs/demo.jsonl --out site --title "ifbench demo report" \
+              --note "Demo only: scripted mock model, fake GitHub and fake MCP server. No benchmark results are published yet."
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

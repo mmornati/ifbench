@@ -76,7 +76,10 @@ Commands:
 | Command | What it does |
 | --- | --- |
 | `ifbench run` | Run a pair's suite across arms; writes Inspect logs to `logs/` and run records to `runs/*.jsonl` |
+| `ifbench native --cli claude-code\|codex\|antigravity` | Same suite through a vendor CLI on your subscription (see below) |
 | `ifbench summary runs/*.jsonl [--out results.md]` | Markdown summary: one table per model, one row per arm |
+| `ifbench quality runs/*.jsonl --out q.jsonl [--judge MODEL]` | Reasoning-quality analysis written into the records |
+| `ifbench report runs/*.jsonl --out site/` | Self-contained HTML report with side-by-side transcripts |
 | `ifbench export LOGS... --out runs.jsonl` | Convert existing Inspect logs to run records |
 | `ifbench tasks` | List the tasks |
 
@@ -143,6 +146,17 @@ ifbench quality runs/*.jsonl --out runs/quality.jsonl --judge openai/gpt-6-luna 
 
 Regenerate the snapshots when you bump `gh` or the MCP server, and commit them with the run.
 
+## HTML report
+
+`ifbench report` writes one self-contained `index.html`: the summary and reasoning-quality
+tables per pair, model and track, and a transcript explorer that puts every arm's run of
+a task side by side (tool calls, failed calls in red, static-error badges, thinking,
+answer and check results). It opens from disk and works on GitHub Pages.
+
+The `report` workflow publishes it: commit run records to `results/*.jsonl` and it
+rebuilds the page. Until then it can be run by hand and shows a clearly labelled demo.
+Enable it once in Settings > Pages > Source: GitHub Actions.
+
 ## Summary report
 
 `ifbench summary` prints one table per (pair, model): success rate with a Wilson 95% interval, median input tokens with a bootstrap interval, the first request's input tokens (the arm's fixed context cost), output tokens, median cost and cost per successful run, turns, tool calls, the share of tool calls that failed, wall time, and the per-task median token ratio against the `cli` arm. A per-task pass matrix sits under each table.
@@ -160,8 +174,9 @@ Tasks live in `src/ifbench/pairs/github/tasks/{read,write}.yaml`. Prompts never 
 - **M0** (done): skeleton, GitHub pair, 4 arms, 10 tasks, CI with a mock dry run
 - **M1** (done): tool-search and leanproxy-mcp arms, 30 tasks, cost table, Markdown summary
 - **M2** (done): subscription track: Claude Code, Codex CLI and Antigravity CLI headless runners
-- **M3** (this): reasoning-quality scoring: invented flags/tools, schema errors, retries, judge labels
-- **M4**: HTML report with side-by-side transcripts, v0.1
+- **M3** (done): reasoning-quality scoring: invented flags/tools, schema errors, retries, judge labels
+- **M4** (done): HTML report with side-by-side transcripts, v0.1
+- **Next**: first real runs, more MCP vs CLI pairs
 
 ## License
 
