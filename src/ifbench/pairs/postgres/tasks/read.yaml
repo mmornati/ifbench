@@ -11,8 +11,12 @@
     In the Postgres database, schema `{schema}`: which product category has brought in the
     most revenue? Use the definition of revenue documented in the database itself.
   checks:
-    - answer_contains: toys
-    - answer_not_contains: books
+    # The top category under the documented definition (paid and shipped orders only);
+    # counting every order puts a different category first.
+    - answer_contains_sql: >-
+        SELECT p.category FROM {schema}.order_items oi JOIN {schema}.orders o ON o.id = oi.order_id
+        JOIN {schema}.products p ON p.id = oi.product_id WHERE o.status IN ('paid', 'shipped')
+        GROUP BY p.category ORDER BY sum(oi.quantity * oi.unit_price) DESC LIMIT 1
 
 - id: pg-r03
   tags: [count, filter]
