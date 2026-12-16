@@ -116,9 +116,12 @@ def leanproxy_config(pair: dict[str, Any], governor: bool, max_tokens: int = 400
 
 
 def leanproxy_command(
-    pair: dict[str, Any], token: str, governor: bool
+    pair: dict[str, Any], token: str, governor: bool, exposure: str = "router"
 ) -> tuple[str, list[str], dict[str, str]]:
-    """Command, args and env to start leanproxy-mcp in router mode with a private HOME.
+    """Command, args and env to start leanproxy-mcp with a private HOME.
+
+    `exposure` is "router" (search_tools / invoke_tool) or "passthrough" (every
+    upstream tool listed, for clients with their own tool search).
 
     A fresh HOME keeps each evaluation independent of the user's own proxy state
     (pinned tools, caches). Override the binary with IFBENCH_LEANPROXY_COMMAND.
@@ -128,6 +131,6 @@ def leanproxy_command(
     with open(config, "w") as fh:
         yaml.safe_dump(leanproxy_config(pair, governor), fh, sort_keys=False)
     binary = shlex.split(os.environ.get(LEANPROXY_ENV, "leanproxy-mcp"))
-    args = [*binary[1:], "server", "run", "--stdio", "--config", config, "--exposure", "router"]
+    args = [*binary[1:], "server", "run", "--stdio", "--config", config, "--exposure", exposure]
     env = {"HOME": home, "XDG_CONFIG_HOME": home, UPSTREAM_TOKEN_ENV: token}
     return binary[0], args, env
