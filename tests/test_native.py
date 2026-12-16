@@ -135,3 +135,30 @@ def test_postgres_pair_in_native_track(tmp_path):
         ArmContext("mcp-scoped", spec.config(), spec.dir, creds, tmp_path, "x", None).mcp_server()
     calls = [ParsedCall("Bash", {}, shell_command="psql -c 'select 1'")]
     assert drift_calls("mcp", calls, spec.config()["drift"]) == 1
+
+
+def test_native_all_arms_skip_unscopable_mcp_scoped():
+    from ifbench.native.base import select_native_arms
+    from ifbench.pairs import get_pair
+
+    pg = select_native_arms(get_pair("postgres").config(), "all")
+    assert "mcp-scoped" not in pg and "mcp-proxy-passthrough" in pg
+    assert "mcp-scoped" in select_native_arms(get_pair("github").config(), "all")
+    assert select_native_arms({}, "cli, mcp-full") == ["cli", "mcp-full"]
+
+
+def test_native_records_written_as_they_land(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("IFBENCH_CLAUDE_CODE_COMMAND", f"{FAKE} claude-code")
+    out = tmp_path / "n.jsonl"
+    seen = []
+    real = __import__("ifbench.record", fromlist=["write_jsonl"]).write_jsonl
+
+    def spy(records, path):
+        seen.append(len(records))
+        return real(records, path)
+
+    monkeypatch.setattr("ifbench.record.write_jsonl", spy)
+    main(["native", "--cli", "claude-code", "--arms", "cli,mcp-full", "--tasks", "gh-r01",
+          "--dry-run", "--out", str(out)])  # fmt: skip
+    assert seen == [1, 1] and len(out.read_text().splitlines()) == 2

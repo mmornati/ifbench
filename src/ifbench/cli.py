@@ -143,18 +143,13 @@ def _cmd_export(args: argparse.Namespace) -> int:
 def _cmd_native(args: argparse.Namespace) -> int:
     import asyncio
 
-    from .arms import has_scoped
-    from .native.base import NATIVE_ARMS
+    from .native.base import select_native_arms
     from .native.runner import run_native
     from .pairs import get_pair
     from .record import write_jsonl
 
     spec = get_pair(args.pair)
-    if args.arms == "all":
-        scoped = has_scoped(spec.config())
-        arms = [a for a in NATIVE_ARMS if a != "mcp-scoped" or scoped]
-    else:
-        arms = args.arms.split(",")
+    arms = select_native_arms(spec.config(), args.arms)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     out = Path(args.out or f"runs/native-{args.pair}-{args.cli}-{stamp}.jsonl")
     records = asyncio.run(
@@ -169,9 +164,10 @@ def _cmd_native(args: argparse.Namespace) -> int:
             dry_run=args.dry_run,
             out_dir=out.parent / "transcripts",
             reuse_fixture=args.reuse_fixture,
+            # write each record as it lands, so a crash keeps the runs already done
+            on_record=lambda record: write_jsonl([record], out),
         )
     )
-    write_jsonl(records, out)
     ok = sum(1 for r in records if r.success)
     drift = sum(r.drift_calls for r in records)
     print(f"{len(records)} runs, {ok} passed, {drift} calls bypassed the MCP arm. Records: {out}")
