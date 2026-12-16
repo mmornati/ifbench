@@ -174,7 +174,10 @@ def _task_matrix(arms: dict[str, list[Record]]) -> str:
     return "\n".join(out)
 
 
-INVENTED = ("invented_command", "invented_flag", "invented_json_field", "invented_tool")
+INVENTED = (
+    "invented_command", "invented_flag", "invented_json_field", "invented_tool",
+    "unknown_identifier",
+)  # fmt: skip
 SCHEMA = ("unknown_param", "missing_param", "schema_error")
 
 
@@ -216,8 +219,9 @@ def quality_stats(records: list[Record]) -> dict[str, Any]:
 
 def _quality_table(arms: dict[str, list[Record]], baseline: str) -> str:
     out = [
-        "**Reasoning quality.** Invented = commands, flags, JSON fields or tools that do not "
-        "exist; schema = unknown, missing or ill-typed MCP parameters (both per 100 calls). "
+        "**Reasoning quality.** Invented = commands, flags, JSON fields, tools or SQL "
+        "identifiers that do not exist; schema = unknown, missing or ill-typed MCP "
+        "parameters (both per 100 calls). "
         "Silent = static errors the interface accepted without failing.",
         "",
         "| Arm | Invented /100 | Schema /100 | Silent | Runtime errors | Retries | "

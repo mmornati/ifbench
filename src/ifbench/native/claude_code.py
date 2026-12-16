@@ -15,9 +15,8 @@ from .base import (
     text_of,
 )
 
-# Shell programs the CLI arms may run without a permission prompt. Anything else
-# is denied (permission mode dontAsk), so the agent cannot touch the machine.
-CLI_ALLOW = ("gh", "jq", "base64", "echo", "printf", "head", "tail", "grep", "wc", "sort", "cat")
+# CLI arms may run only the pair's allowed programs without a permission prompt.
+# Anything else is denied (permission mode dontAsk), so the agent cannot touch the machine.
 
 
 class ClaudeCode(NativeHarness):
@@ -44,7 +43,7 @@ class ClaudeCode(NativeHarness):
         server = ctx.mcp_server()
         if server is None:
             argv += ["--tools", "Bash"]
-            argv += ["--allowedTools", *[f"Bash({p}:*)" for p in CLI_ALLOW]]
+            argv += ["--allowedTools", *[f"Bash({p}:*)" for p in ctx.allowed_programs()]]
         else:
             config = ctx.workdir / "mcp.json"
             config.write_text(

@@ -126,6 +126,9 @@ def test_resolve_mcp(call, track, expected):
         ("HTTP 422: Validation Failed", "validation"),
         ("API rate limit exceeded", "rate_limit"),
         ("something odd", "other"),
+        ('ERROR:  column "totl" does not exist', "unknown_identifier"),
+        ('ERROR:  relation "shop.order" does not exist', "unknown_identifier"),
+        ('ERROR:  syntax error at or near "FORM"', "sql_syntax"),
     ],
 )
 def test_runtime_taxonomy(text, category):

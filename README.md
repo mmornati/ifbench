@@ -4,7 +4,16 @@ Benchmark how LLM agents perform when they reach a service through an **MCP serv
 
 Existing comparisons each cover one service, a handful of tasks and one setup, and they disagree. ifbench varies the setup on purpose (arm × model × harness) and makes it easy to add new MCP/CLI pairs.
 
-> Status: early development (milestone M1). No benchmark results are published yet.
+> Status: v0.1 framework with two pairs (GitHub, Postgres). No benchmark results are published yet.
+
+## Pairs
+
+| Pair | MCP server | CLI | Tasks | Fixture |
+| --- | --- | --- | --- | --- |
+| `github` | [github-mcp-server](https://github.com/github/github-mcp-server) | `gh` | 20 read, 10 write | a seeded repository in a sandbox account |
+| `postgres` | [Postgres MCP Pro](https://github.com/crystaldba/postgres-mcp) (9 tools) | `psql` | 16 read, 10 write | a seeded shop schema in a private database |
+
+The two pairs pull in opposite directions: github-mcp-server exposes about 50 tools with large schemas, Postgres MCP Pro only nine small ones, so tool-definition overhead matters far less for Postgres and the comparison shifts to how well each interface helps the model discover the schema and write correct SQL. Several Postgres tasks only work if the agent reads the documentation stored in the database (table comments).
 
 ## How it works
 
@@ -20,16 +29,16 @@ task suite (YAML)  ──►  fixture repo seeded in a sandbox account
  one JSONL record per run: success, tokens, turns, tool calls, errors, timings
 ```
 
-Only the arm's own process gets the GitHub token, so an agent cannot quietly switch interfaces.
+Only the arm's own process gets the service credential, so an agent cannot quietly switch interfaces.
 
 ## Arms
 
 | Arm | What the agent gets |
 | --- | --- |
-| `cli` | One `shell` tool (allowlisted: `gh`, `git`, `jq`, coreutils) |
-| `cli+skill` | Same, plus a short SKILL.md of `gh` recipes in the system prompt |
-| `mcp-full` | github-mcp-server with `default,labels` toolsets (about 50 tools) |
-| `mcp-scoped` | github-mcp-server with only the 16 tools the suite needs |
+| `cli` | One `shell` tool (allowlisted: the pair's CLI, `jq`, coreutils) |
+| `cli+skill` | Same, plus a short SKILL.md of CLI recipes in the system prompt |
+| `mcp-full` | The pair's MCP server as a user would enable it (github: `default,labels` toolsets, about 50 tools; postgres: all 9 tools) |
+| `mcp-scoped` | Only the tools the suite needs (github: 16, server-side; postgres: 4, filtered on the client) |
 | `mcp+search` | The `mcp-full` tools deferred behind `search_tools` + `call_tool` (BM25), the same for every model |
 | `mcp-proxy` | The `mcp-full` server behind [leanproxy-mcp](https://github.com/mmornati/leanproxy-mcp) in router mode, response governor on |
 | `mcp-proxy-raw` | Same proxy with the response governor off, to separate schema savings from result trimming |
@@ -68,6 +77,16 @@ uv run ifbench run --model anthropic/claude-sonnet-5-5 --reps 5
 ```
 
 The MCP arms need [github-mcp-server](https://github.com/github/github-mcp-server) on your `PATH`, or set `IFBENCH_GITHUB_MCP_COMMAND` (for example to the Docker command in `src/ifbench/pairs/github/pair.yaml`).
+
+Postgres pair:
+
+```bash
+./scripts/install_postgres_mcp.sh    # Postgres MCP Pro, with the version pins it needs
+export IFBENCH_POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/postgres  # THROWAWAY server
+uv run ifbench run --pair postgres --model anthropic/claude-sonnet-5-5 --reps 5
+```
+
+Each Postgres evaluation creates its own database (read schema `shop`, a pristine reference copy for the checks, one fresh schema per write task) and drops it at exit, so use a server you do not care about with a role allowed to create databases. `docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:16` is enough.
 
 Use a dedicated GitHub account or organization for `IFBENCH_GITHUB_TOKEN`: read tasks share one seeded repository, and every write task creates and deletes its own private repository. `--reuse-fixture owner/name` reuses an already seeded read repository; `--keep-repos` keeps write repositories for inspection.
 
@@ -165,6 +184,18 @@ Enable it once in Settings > Pages > Source: GitHub Actions.
 
 Every sample run becomes one JSON line (`src/ifbench/record.py`): pair, arm, interface, model, task, success and per-check results, input/output/cached/reasoning tokens, the input tokens of the first request (the fixed context cost of the arm), turns, tool calls, failed tool calls, tool result size, total/model/tool time, time to first tool call, and every tool call with its arguments.
 
+## Adding a pair
+
+A pair is a directory under `src/ifbench/pairs/<name>/`:
+
+- `pair.yaml`: how to start the MCP server and which CLI program the shell allows; credentials are templates (`{token}`, `{url}`, ...) filled from the pair's environment, and only the arm's own process gets them
+- `tasks/read.yaml`, `tasks/write.yaml`: prompts with `{...}` placeholders and deterministic checks
+- `skill.md`: CLI recipes for the `cli+skill` arm
+- `mcp_tools.json`: tool snapshot for the quality checks (`scripts/snapshot_mcp_tools.py`)
+- `__init__.py`: a `PairEnv` (fixture per task, checks, cleanup) and `PAIR`; add the name to `PAIR_NAMES`
+
+The Postgres pair is the smaller example to copy.
+
 ## Adding tasks
 
 Tasks live in `src/ifbench/pairs/github/tasks/{read,write}.yaml`. Prompts never name a tool or command. Each task lists deterministic checks (`src/ifbench/pairs/github/checks.py`), and `tests/test_tasks.py` requires a reference solution that passes them, so a broken task fails CI.
@@ -176,7 +207,8 @@ Tasks live in `src/ifbench/pairs/github/tasks/{read,write}.yaml`. Prompts never 
 - **M2** (done): subscription track: Claude Code, Codex CLI and Antigravity CLI headless runners
 - **M3** (done): reasoning-quality scoring: invented flags/tools, schema errors, retries, judge labels
 - **M4** (done): HTML report with side-by-side transcripts, v0.1
-- **Next**: first real runs, more MCP vs CLI pairs
+- **Postgres pair** (this): Postgres MCP Pro vs psql, pair-generic framework
+- **Next**: first real runs, more MCP vs CLI pairs (Playwright, Kubernetes, Jira)
 
 ## License
 

@@ -23,7 +23,10 @@ STATIC_CATEGORIES = (
     "schema_error",
 )
 # Runtime failures that no static check explains.
-RUNTIME_CATEGORIES = ("usage", "auth", "not_found", "validation", "rate_limit", "timeout", "other")
+RUNTIME_CATEGORIES = (
+    "unknown_identifier", "sql_syntax", "usage", "auth", "not_found", "validation",
+    "rate_limit", "timeout", "other",
+)  # fmt: skip
 ERROR_CATEGORIES = STATIC_CATEGORIES + RUNTIME_CATEGORIES
 
 SHELL_TOOLS = {"shell", "bash", "run_command", "run_shell_command"}
@@ -32,6 +35,9 @@ WRAPPERS = {"call_tool": ("name", "arguments"), "invoke_tool": ("tool", "argumen
 META_TOOLS = {"search_tools", "list_servers", "list_tools", "read_result", "submit"}
 
 _RUNTIME = [
+    # SQL: the model guessed a table, column or function that is not there
+    ("unknown_identifier", r"(relation|column|function|schema|table) .{0,80} does not exist"),
+    ("sql_syntax", r"syntax error at or near|unterminated quoted|syntax error at end of input"),
     ("usage", r"unknown (flag|command|shorthand)|accepts? \d+ arg|^usage:|invalid argument"),
     ("auth", r"\b401\b|\b403\b|bad credentials|authenticat|permission denied|forbidden"),
     ("not_found", r"\b404\b|not found|could not resolve|no such|does not exist"),

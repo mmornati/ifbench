@@ -20,24 +20,18 @@ from inspect_ai.scorer import (
 from inspect_ai.solver import Generate, Solver, TaskState, solver
 
 from .arms import build_arm
-from .pairs import github as gh_pair
-from .pairs.github.checks import run_checks
-from .pairs.github.fixture import FixtureState
+from .pairs import PairEnv, get_pair
 
 FIXTURE_KEY = "ifbench:fixture"
 
 
 @solver
-def prepare_fixture(env: gh_pair.GitHubEnv, reuse: str | None = None) -> Solver:
-    """Give each sample its repository and render the prompt against it."""
+def prepare_fixture(env: PairEnv, reuse: str | None = None) -> Solver:
+    """Give each sample its fixture and render the prompt against it."""
 
     async def solve(state: TaskState, generate: Generate) -> TaskState:
-        if state.metadata["kind"] == "write":
-            fixture = await env.fresh_fixture()
-        else:
-            fixture = await env.shared_fixture(reuse)
+        fixture = await env.fixture(state.metadata["kind"], reuse)
         state.store.set(FIXTURE_KEY, fixture.to_json())
-        state.metadata["repo"] = fixture.repo
         state.user_prompt.text = fixture.render(state.metadata["template"])
         return state
 
@@ -45,17 +39,17 @@ def prepare_fixture(env: gh_pair.GitHubEnv, reuse: str | None = None) -> Solver:
 
 
 @scorer(metrics=[accuracy(), stderr()])
-def github_checks(env: gh_pair.GitHubEnv) -> Scorer:
+def pair_checks(env: PairEnv) -> Scorer:
     """Pass only if every deterministic check passes."""
 
     async def score(state: TaskState, target: Target) -> Score:
         raw = state.store.get(FIXTURE_KEY)
         if raw is None:
             return Score(value=INCORRECT, explanation="fixture was never created")
-        fixture = FixtureState.from_json(raw)
+        fixture = env.fixture_from_json(raw)
         answer = state.output.completion if state.output else ""
         try:
-            results = await run_checks(env.api, fixture, answer, state.metadata["checks"])
+            results = await env.check(fixture, answer, state.metadata["checks"])
         finally:
             if state.metadata["kind"] == "write":
                 await env.cleanup(fixture)
@@ -91,6 +85,38 @@ def _samples(tasks: list[dict[str, Any]]) -> MemoryDataset:
 
 
 @task
+def ifbench(
+    pair: str = "github",
+    arm: str = "cli",
+    tasks: str = "all",
+    dry_run: bool = False,
+    reuse_fixture: str | None = None,
+    keep_repos: bool = False,
+    message_limit: int = 60,
+) -> Task:
+    """One pair's prompt suite through one interface arm."""
+    spec = get_pair(pair)
+    env = spec.make_env(dry_run=dry_run, keep=keep_repos)
+    config = spec.config()
+    surface = build_arm(arm, config, spec.dir, env.credentials)
+    agent = react(
+        name=f"ifbench-{arm}",
+        prompt=AgentPrompt(
+            instructions=surface.system_prompt, assistant_prompt=None, handoff_prompt=None
+        ),
+        tools=surface.tools,
+    )
+    return Task(
+        name=f"{pair}/{arm}",
+        dataset=_samples(spec.tasks(tasks)),
+        solver=[prepare_fixture(env, reuse_fixture), as_solver(agent)],
+        scorer=pair_checks(env),
+        message_limit=message_limit,
+        metadata={"pair": pair, "arm": arm, "interface": surface.interface, **surface.details},
+    )
+
+
+@task
 def github(
     arm: str = "cli",
     tasks: str = "all",
@@ -100,21 +126,16 @@ def github(
     message_limit: int = 60,
 ) -> Task:
     """GitHub MCP server vs gh CLI on the GitHub prompt suite."""
-    env = gh_pair.GitHubEnv(dry_run=dry_run, keep=keep_repos)
-    pair = gh_pair.load_pair()
-    surface = build_arm(arm, pair, gh_pair.PAIR_DIR, env.token)
-    agent = react(
-        name=f"ifbench-{arm}",
-        prompt=AgentPrompt(
-            instructions=surface.system_prompt, assistant_prompt=None, handoff_prompt=None
-        ),
-        tools=surface.tools,
-    )
-    return Task(
-        name=f"github/{arm}",
-        dataset=_samples(gh_pair.load_tasks(tasks)),
-        solver=[prepare_fixture(env, reuse_fixture), as_solver(agent)],
-        scorer=github_checks(env),
-        message_limit=message_limit,
-        metadata={"pair": "github", "arm": arm, "interface": surface.interface, **surface.details},
-    )
+    return ifbench("github", arm, tasks, dry_run, reuse_fixture, keep_repos, message_limit)
+
+
+@task
+def postgres(
+    arm: str = "cli",
+    tasks: str = "all",
+    dry_run: bool = False,
+    keep_schemas: bool = False,
+    message_limit: int = 60,
+) -> Task:
+    """Postgres MCP server vs psql on the Postgres prompt suite."""
+    return ifbench("postgres", arm, tasks, dry_run, None, keep_schemas, message_limit)

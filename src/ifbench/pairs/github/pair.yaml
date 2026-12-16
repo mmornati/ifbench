@@ -8,7 +8,8 @@ mcp:
   #   args: [run, -i, --rm, -e, GITHUB_PERSONAL_ACCESS_TOKEN, -e, GITHUB_TOOLSETS, -e, GITHUB_TOOLS, ghcr.io/github/github-mcp-server]
   command: github-mcp-server
   args: [stdio]
-  token_env: GITHUB_PERSONAL_ACCESS_TOKEN
+  # Credentials, filled from the env (`{token}`); only this process receives them.
+  env: {GITHUB_PERSONAL_ACCESS_TOKEN: "{token}"}
   # mcp-full: what a user would enable. "default" lacks label management, which
   # the suite needs, so labels is added (about 50 tools).
   full_env: {GITHUB_TOOLSETS: "default,labels"}
@@ -21,8 +22,13 @@ mcp:
       list_branches,label_write,list_label
 
 cli:
-  token_env: GH_TOKEN
+  env: {GH_TOKEN: "{token}"}
   program: gh
+  # programs the shell may run besides the generic text utilities
+  allowed: [gh, git, base64]
   intro: "The GitHub CLI `gh` is installed and already authenticated."
 
 skill: skill.md
+
+# Shell calls that reach the service directly; counted as drift in MCP arms.
+drift: '(^|[\s;|&(])(gh|curl|wget|git)\s|api\.github\.com'

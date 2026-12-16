@@ -1,0 +1,183 @@
+{
+ "server": "postgres-mcp 0.3.0 (--access-mode unrestricted)",
+ "tools": {
+  "analyze_db_health": {
+   "properties": {
+    "health_type": {
+     "default": "all",
+     "description": "Optional. Valid values are: all, buffer, connection, constraint, index, replication, sequence, vacuum.",
+     "title": "Health Type",
+     "type": "string"
+    }
+   },
+   "title": "analyze_db_healthArguments",
+   "type": "object"
+  },
+  "analyze_query_indexes": {
+   "properties": {
+    "max_index_size_mb": {
+     "default": 10000,
+     "description": "Max index size in MB",
+     "title": "Max Index Size Mb",
+     "type": "integer"
+    },
+    "method": {
+     "default": "dta",
+     "description": "Method to use for analysis",
+     "enum": [
+      "dta",
+      "llm"
+     ],
+     "title": "Method",
+     "type": "string"
+    },
+    "queries": {
+     "description": "List of Query strings to analyze",
+     "items": {
+      "type": "string"
+     },
+     "title": "Queries",
+     "type": "array"
+    }
+   },
+   "required": [
+    "queries"
+   ],
+   "title": "analyze_query_indexesArguments",
+   "type": "object"
+  },
+  "analyze_workload_indexes": {
+   "properties": {
+    "max_index_size_mb": {
+     "default": 10000,
+     "description": "Max index size in MB",
+     "title": "Max Index Size Mb",
+     "type": "integer"
+    },
+    "method": {
+     "default": "dta",
+     "description": "Method to use for analysis",
+     "enum": [
+      "dta",
+      "llm"
+     ],
+     "title": "Method",
+     "type": "string"
+    }
+   },
+   "title": "analyze_workload_indexesArguments",
+   "type": "object"
+  },
+  "execute_sql": {
+   "properties": {
+    "sql": {
+     "default": "all",
+     "description": "SQL to run",
+     "title": "Sql",
+     "type": "string"
+    }
+   },
+   "title": "execute_sqlArguments",
+   "type": "object"
+  },
+  "explain_query": {
+   "properties": {
+    "analyze": {
+     "default": false,
+     "description": "When True, actually runs the query to show real execution statistics instead of estimates. Takes longer but provides more accurate information.",
+     "title": "Analyze",
+     "type": "boolean"
+    },
+    "hypothetical_indexes": {
+     "default": [],
+     "description": "A list of hypothetical indexes to simulate. Each index must be a dictionary with these keys:\n    - 'table': The table name to add the index to (e.g., 'users')\n    - 'columns': List of column names to include in the index (e.g., ['email'] or ['last_name', 'first_name'])\n    - 'using': Optional index method (default: 'btree', other options include 'hash', 'gist', etc.)\n\nExamples: [\n    {\"table\": \"users\", \"columns\": [\"email\"], \"using\": \"btree\"},\n    {\"table\": \"orders\", \"columns\": [\"user_id\", \"created_at\"]}\n]\nIf there is no hypothetical index, you can pass an empty list.",
+     "items": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "title": "Hypothetical Indexes",
+     "type": "array"
+    },
+    "sql": {
+     "description": "SQL query to explain",
+     "title": "Sql",
+     "type": "string"
+    }
+   },
+   "required": [
+    "sql"
+   ],
+   "title": "explain_queryArguments",
+   "type": "object"
+  },
+  "get_object_details": {
+   "properties": {
+    "object_name": {
+     "description": "Object name",
+     "title": "Object Name",
+     "type": "string"
+    },
+    "object_type": {
+     "default": "table",
+     "description": "Object type: 'table', 'view', 'sequence', or 'extension'",
+     "title": "Object Type",
+     "type": "string"
+    },
+    "schema_name": {
+     "description": "Schema name",
+     "title": "Schema Name",
+     "type": "string"
+    }
+   },
+   "required": [
+    "schema_name",
+    "object_name"
+   ],
+   "title": "get_object_detailsArguments",
+   "type": "object"
+  },
+  "get_top_queries": {
+   "properties": {
+    "limit": {
+     "default": 10,
+     "description": "Number of queries to return when ranking based on mean_time or total_time",
+     "title": "Limit",
+     "type": "integer"
+    },
+    "sort_by": {
+     "default": "resources",
+     "description": "Ranking criteria: 'total_time' for total execution time or 'mean_time' for mean execution time per call, or 'resources' for resource-intensive queries",
+     "title": "Sort By",
+     "type": "string"
+    }
+   },
+   "title": "get_top_queriesArguments",
+   "type": "object"
+  },
+  "list_objects": {
+   "properties": {
+    "object_type": {
+     "default": "table",
+     "description": "Object type: 'table', 'view', 'sequence', or 'extension'",
+     "title": "Object Type",
+     "type": "string"
+    },
+    "schema_name": {
+     "description": "Schema name",
+     "title": "Schema Name",
+     "type": "string"
+    }
+   },
+   "required": [
+    "schema_name"
+   ],
+   "title": "list_objectsArguments",
+   "type": "object"
+  },
+  "list_schemas": {
+   "properties": {},
+   "title": "list_schemasArguments",
+   "type": "object"
+  }
+ }
+}

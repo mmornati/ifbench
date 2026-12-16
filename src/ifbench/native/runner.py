@@ -1,4 +1,4 @@
-"""Run the GitHub suite through an agent CLI and write the same run records."""
+"""Run a pair's suite through an agent CLI and write the same run records."""
 
 from __future__ import annotations
 
@@ -9,8 +9,7 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-from ..pairs import github as gh_pair
-from ..pairs.github.checks import run_checks
+from ..pairs import Pair, PairEnv, get_pair
 from ..prices import cost_usd
 from ..record import SCHEMA_VERSION, RunRecord, clip_thinking
 from .antigravity import Antigravity
@@ -28,8 +27,11 @@ HARNESSES: dict[str, type[NativeHarness]] = {
 PROVIDER = {"claude-code": "anthropic", "codex": "openai", "antigravity": "google"}
 
 
-async def _run_cli(invocation, timeout: int, transcript: Path) -> tuple[list[str], str | None]:
-    env = {k: v for k, v in os.environ.items() if k not in invocation.unset_env}
+async def _run_cli(
+    invocation, timeout: int, transcript: Path, extra_unset: tuple[str, ...] = ()
+) -> tuple[list[str], str | None]:
+    unset = set(invocation.unset_env) | set(extra_unset)
+    env = {k: v for k, v in os.environ.items() if k not in unset}
     env.update(invocation.env)
     proc = await asyncio.create_subprocess_exec(
         *invocation.argv,
@@ -57,7 +59,8 @@ async def _run_cli(invocation, timeout: int, transcript: Path) -> tuple[list[str
 
 async def run_one(
     harness: NativeHarness,
-    env: gh_pair.GitHubEnv,
+    spec: Pair,
+    env: PairEnv,
     task: dict,
     arm: str,
     epoch: int,
@@ -65,26 +68,26 @@ async def run_one(
     timeout: int,
     out_dir: Path,
 ) -> RunRecord:
-    pair = gh_pair.load_pair()
-    fixture = await (env.fresh_fixture() if task["kind"] == "write" else env.shared_fixture())
+    pair = spec.config()
+    fixture = await env.fixture(task["kind"])
     started = time.monotonic()
     transcript = out_dir / f"{harness.name}-{arm}-{task['id']}-{epoch}.jsonl"
     with tempfile.TemporaryDirectory(prefix="ifbench-native-") as tmp:
         ctx = ArmContext(
             arm=arm,
             pair=pair,
-            pair_dir=gh_pair.PAIR_DIR,
-            token=env.token,
+            pair_dir=spec.dir,
+            credentials=env.credentials,
             workdir=Path(tmp),
             prompt=fixture.render(task["prompt"]),
             model=model,
         )
         invocation = harness.invocation(ctx)
-        lines, proc_error = await _run_cli(invocation, timeout, transcript)
+        lines, proc_error = await _run_cli(invocation, timeout, transcript, ctx.secret_names())
     wall = time.monotonic() - started
     parsed: ParsedRun = harness.parse(lines)
     try:
-        results = await run_checks(env.api, fixture, parsed.answer, task["checks"])
+        results = await env.check(fixture, parsed.answer, task["checks"])
     finally:
         if task["kind"] == "write":
             await env.cleanup(fixture)
@@ -96,7 +99,7 @@ async def run_one(
         eval_id=f"native-{harness.name}",
         log_file=str(transcript),
         created=datetime.now(UTC).isoformat(),
-        pair="github",
+        pair=spec.name,
         arm=arm,
         interface=ctx.interface,
         track="subscription",
@@ -135,7 +138,7 @@ async def run_one(
         reported_cost_usd=parsed.reported_cost_usd,
         error=proc_error or parsed.error,
         calls=calls,
-        drift_calls=drift_calls(ctx.interface, parsed.calls),
+        drift_calls=drift_calls(ctx.interface, parsed.calls, pair.get("drift")),
         thinking=clip_thinking(parsed.thinking),
         transcript=str(transcript),
     )
@@ -151,21 +154,23 @@ async def run_native(
     dry_run: bool = False,
     out_dir: Path = Path("runs/transcripts"),
     reuse_fixture: str | None = None,
+    pair: str = "github",
 ) -> list[RunRecord]:
     """Run sequentially: subscription quotas are per account, so no parallel runs."""
     harness = HARNESSES[cli]()
     unknown = set(arms) - set(NATIVE_ARMS)
     if unknown:
         raise ValueError(f"arms not available in the native track: {sorted(unknown)}")
-    env = gh_pair.GitHubEnv(dry_run=dry_run)
+    spec = get_pair(pair)
+    env = spec.make_env(dry_run=dry_run)
     if reuse_fixture:
-        await env.shared_fixture(reuse_fixture)
+        await env.fixture("read", reuse_fixture)
     out_dir.mkdir(parents=True, exist_ok=True)
     records = []
     for arm in arms:
         for task in tasks:
             for epoch in range(1, reps + 1):
                 records.append(
-                    await run_one(harness, env, task, arm, epoch, model, timeout, out_dir)
+                    await run_one(harness, spec, env, task, arm, epoch, model, timeout, out_dir)
                 )
     return records

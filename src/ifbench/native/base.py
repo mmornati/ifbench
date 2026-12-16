@@ -17,7 +17,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ..arms import BASE_PROMPT, leanproxy_command, mcp_command, mcp_env
+from ..arms import BASE_PROMPT, cli_allowed, leanproxy_command, mcp_command, mcp_env
+from ..pairs.base import render_env
 
 NATIVE_ARMS = ("cli", "cli+skill", "mcp-full", "mcp-scoped", "mcp-proxy", "mcp-proxy-passthrough")
 
@@ -29,7 +30,7 @@ NATIVE_INSTRUCTIONS = (
     + " Work only through the tools you were given; do not read or write local files."
 )
 
-_DRIFT = re.compile(r"(^|[\s;|&(])(gh|curl|wget|git)\s|api\.github\.com")
+_DEFAULT_DRIFT = r"(^|[\s;|&(])(curl|wget)\s"
 
 
 @dataclass
@@ -45,7 +46,7 @@ class ArmContext:
     arm: str
     pair: dict[str, Any]
     pair_dir: Path
-    token: str
+    credentials: dict[str, str]
     workdir: Path
     prompt: str
     model: str | None = None
@@ -67,13 +68,16 @@ class ArmContext:
         """The MCP server this arm connects to, or None for CLI arms."""
         name = self.pair["name"]
         if self.arm in ("mcp-full", "mcp-scoped"):
+            if self.arm == "mcp-scoped" and not self.pair["mcp"].get("scoped_env"):
+                # native CLIs list every server tool; only a server-side selection scopes them
+                raise ValueError(f"pair {name!r} has no server-side scoped tool set")
             command, args = mcp_command(self.pair)
-            env = mcp_env(self.pair, self.token, scoped=self.arm == "mcp-scoped")
+            env = mcp_env(self.pair, self.credentials, scoped=self.arm == "mcp-scoped")
             return McpServerSpec(name, command, args, env)
         if self.arm in ("mcp-proxy", "mcp-proxy-passthrough"):
             exposure = "router" if self.arm == "mcp-proxy" else "passthrough"
             command, args, env = leanproxy_command(
-                self.pair, self.token, governor=True, exposure=exposure
+                self.pair, self.credentials, governor=True, exposure=exposure
             )
             return McpServerSpec(f"{name}-proxy", command, args, env)
         if self.arm.startswith("cli"):
@@ -90,8 +94,16 @@ class ArmContext:
         gh_config.mkdir(exist_ok=True)
         env = {"GH_CONFIG_DIR": str(gh_config), "GH_PROMPT_DISABLED": "1", "NO_COLOR": "1"}
         if self.interface == "cli":
-            env[self.pair["cli"]["token_env"]] = self.token
+            env.update(render_env(self.pair["cli"].get("env"), self.credentials))
         return env
+
+    def allowed_programs(self) -> list[str]:
+        return sorted(cli_allowed(self.pair))
+
+    def secret_names(self) -> tuple[str, ...]:
+        """Credential variables of this pair, stripped from the inherited environment."""
+        names = set(self.pair["cli"].get("env") or {}) | set(self.pair["mcp"].get("env") or {})
+        return tuple(sorted(names))
 
 
 @dataclass
@@ -99,7 +111,11 @@ class Invocation:
     argv: list[str]
     env: dict[str, str]
     cwd: Path
-    unset_env: tuple[str, ...] = ("GH_TOKEN", "GITHUB_TOKEN", "GITHUB_PERSONAL_ACCESS_TOKEN")
+    unset_env: tuple[str, ...] = (
+        "GH_TOKEN", "GITHUB_TOKEN", "GITHUB_PERSONAL_ACCESS_TOKEN", "DATABASE_URL",
+        "DATABASE_URI", "PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGDATABASE", "PGSERVICE",
+        "PGPASSFILE",
+    )  # fmt: skip
 
 
 @dataclass
@@ -160,11 +176,12 @@ def text_of(content: Any) -> str:
     return str(content)
 
 
-def drift_calls(interface: str, calls: list[ParsedCall]) -> int:
+def drift_calls(interface: str, calls: list[ParsedCall], pattern: str | None = None) -> int:
     """Shell calls that reach the service directly while the arm is MCP-only."""
     if interface != "mcp":
         return 0
-    return sum(1 for c in calls if c.shell_command and _DRIFT.search(c.shell_command))
+    drift = re.compile(pattern or _DEFAULT_DRIFT)
+    return sum(1 for c in calls if c.shell_command and drift.search(c.shell_command))
 
 
 class NativeHarness(ABC):

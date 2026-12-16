@@ -18,7 +18,9 @@ PAIR = load_pair()
 
 
 def ctx(tmp_path, arm):
-    return ArmContext(arm, PAIR, PAIR_DIR, "tok", tmp_path, "Count the bugs in o/r.", "m")
+    return ArmContext(
+        arm, PAIR, PAIR_DIR, {"token": "tok"}, tmp_path, "Count the bugs in o/r.", "m"
+    )
 
 
 def test_claude_code_cli_arm_only_bash(tmp_path):
@@ -74,7 +76,7 @@ def test_every_native_arm_builds(tmp_path):
 
 def test_drift_only_counts_in_mcp_arms():
     calls = [ParsedCall("Bash", {}, shell_command="gh issue list"), ParsedCall("x", {})]
-    assert drift_calls("mcp", calls) == 1
+    assert drift_calls("mcp", calls, PAIR["drift"]) == 1
     assert drift_calls("cli", calls) == 0
 
 
@@ -112,3 +114,24 @@ def test_native_drift_detected(tmp_path, monkeypatch):
     main(["native", "--cli", "claude-code", "--arms", "mcp-full", "--tasks", "gh-r01",
           "--dry-run", "--out", str(out)])  # fmt: skip
     assert json.loads(out.read_text())["drift_calls"] == 1
+
+
+def test_postgres_pair_in_native_track(tmp_path):
+    from ifbench.pairs import get_pair
+
+    spec = get_pair("postgres")
+    creds = {"url": "postgresql://u:p@h:5/db", "host": "h", "port": "5", "user": "u",
+             "password": "p", "dbname": "db"}  # fmt: skip
+    ctx = ArmContext("cli", spec.config(), spec.dir, creds, tmp_path, "Count customers.", None)
+    inv = ClaudeCode().invocation(ctx)
+    assert inv.env["PGPASSWORD"] == "p" and inv.env["PGDATABASE"] == "db"
+    assert "Bash(psql:*)" in inv.argv and "Bash(gh:*)" not in inv.argv
+    assert "PGPASSWORD" in ctx.secret_names() and "DATABASE_URI" in ctx.secret_names()
+    mcp = ArmContext("mcp-full", spec.config(), spec.dir, creds, tmp_path, "x", None)
+    server = mcp.mcp_server()
+    assert server.env == {"DATABASE_URI": "postgresql://u:p@h:5/db"}
+    assert "PGPASSWORD" not in mcp.cli_env()
+    with pytest.raises(ValueError):
+        ArmContext("mcp-scoped", spec.config(), spec.dir, creds, tmp_path, "x", None).mcp_server()
+    calls = [ParsedCall("Bash", {}, shell_command="psql -c 'select 1'")]
+    assert drift_calls("mcp", calls, spec.config()["drift"]) == 1
