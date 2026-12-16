@@ -63,6 +63,8 @@ jobs:
           uv run ifbench quality runs/dry-run.jsonl --out runs/dry-run-quality.jsonl
           uv run ifbench summary runs/dry-run-quality.jsonl --out runs/dry-run-summary.md
           cat runs/dry-run-summary.md >> "$GITHUB_STEP_SUMMARY"
+          uv run ifbench report runs/dry-run-quality.jsonl --out runs/report \
+            --note "Dry run: scripted mock model, fake GitHub and fake MCP server. Not benchmark results."
       - uses: actions/upload-artifact@v4
         with:
           name: dry-run-records

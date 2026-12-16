@@ -1,6 +1,6 @@
 [project]
 name = "ifbench"
-version = "0.0.1"
+version = "0.1.0"
 description = "Benchmark LLM agents using a tool via MCP vs the equivalent CLI."
 readme = "README.md"
 license = "MIT"

@@ -1,4 +1,4 @@
-"""Command line entry point: `ifbench run`, `native`, `summary`, `quality`, `export`, `tasks`."""
+"""Command line entry point: `ifbench run`, `native`, `summary`, `quality`, `report`, ..."""
 
 from __future__ import annotations
 
@@ -192,6 +192,20 @@ def _cmd_quality(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_report(args: argparse.Namespace) -> int:
+    from .pairs.github import load_tasks
+    from .record import read_jsonl
+    from .report.html import write_report
+
+    records = [r for p in args.records for r in read_jsonl(Path(p))]
+    tasks = {t["id"]: t for t in load_tasks("all")}
+    out = write_report(
+        records, Path(args.out), tasks, baseline=args.baseline, title=args.title, note=args.note
+    )
+    print(f"wrote {out}")
+    return 0
+
+
 def _cmd_tasks(args: argparse.Namespace) -> int:
     from .pairs.github import load_tasks
 
@@ -250,6 +264,14 @@ def build_parser() -> argparse.ArgumentParser:
     qual.add_argument("--judge", help="Inspect model id for the judge, e.g. openai/gpt-6-luna")
     qual.add_argument("--all-runs", action="store_true", help="judge passing runs too")
     qual.set_defaults(fn=_cmd_quality)
+
+    rep = sub.add_parser("report", help="self-contained HTML report with transcripts")
+    rep.add_argument("records", nargs="+", help="JSONL files")
+    rep.add_argument("--out", required=True, help="directory (writes index.html) or .html file")
+    rep.add_argument("--baseline", default="cli")
+    rep.add_argument("--title", default="ifbench results")
+    rep.add_argument("--note", help="banner text, e.g. how the runs were made")
+    rep.set_defaults(fn=_cmd_report)
 
     exp = sub.add_parser("export", help="convert Inspect logs to JSONL run records")
     exp.add_argument("logs", nargs="+")
