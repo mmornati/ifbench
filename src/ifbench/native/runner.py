@@ -6,6 +6,7 @@ import asyncio
 import os
 import tempfile
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -155,6 +156,7 @@ async def run_native(
     out_dir: Path = Path("runs/transcripts"),
     reuse_fixture: str | None = None,
     pair: str = "github",
+    on_record: Callable[[RunRecord], object] | None = None,
 ) -> list[RunRecord]:
     """Run sequentially: subscription quotas are per account, so no parallel runs."""
     harness = HARNESSES[cli]()
@@ -170,7 +172,10 @@ async def run_native(
     for arm in arms:
         for task in tasks:
             for epoch in range(1, reps + 1):
-                records.append(
-                    await run_one(harness, spec, env, task, arm, epoch, model, timeout, out_dir)
+                record = await run_one(
+                    harness, spec, env, task, arm, epoch, model, timeout, out_dir
                 )
+                records.append(record)
+                if on_record:
+                    on_record(record)
     return records

@@ -22,6 +22,19 @@ from ..pairs.base import render_env
 
 NATIVE_ARMS = ("cli", "cli+skill", "mcp-full", "mcp-scoped", "mcp-proxy", "mcp-proxy-passthrough")
 
+
+def select_native_arms(pair: dict, arms: str) -> list[str]:
+    """Arms for `--arms`: 'all' leaves out mcp-scoped when the pair cannot scope server-side.
+
+    Native CLIs list every tool a server offers, so a client-side `scoped_tools` list
+    does not scope them; only `scoped_env` does.
+    """
+    if arms != "all":
+        return [a.strip() for a in arms.split(",")]
+    scoped = bool(pair["mcp"].get("scoped_env"))
+    return [a for a in NATIVE_ARMS if a != "mcp-scoped" or scoped]
+
+
 NATIVE_INSTRUCTIONS = (
     BASE_PROMPT.replace(
         "When you are done, call submit() with a short final answer",
