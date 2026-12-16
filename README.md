@@ -82,6 +82,37 @@ Commands:
 
 Inspect's log viewer works on the same logs: `uv run inspect view --log-dir logs`.
 
+## Subscription track
+
+`ifbench native` drives the vendor CLIs headless, so you can run the benchmark on a
+Claude, ChatGPT or Google subscription instead of API keys. Sign in to the CLI first
+(`claude`, `codex login`, `agy`), then:
+
+```bash
+export IFBENCH_GITHUB_TOKEN=...           # sandbox account token
+ifbench native --cli claude-code --arms cli,mcp-full,mcp-proxy --tasks read --reps 3
+ifbench native --cli codex --arms all --model gpt-6.1-terra
+ifbench native --cli antigravity --arms cli,mcp-scoped
+ifbench summary runs/native-*.jsonl
+```
+
+| Arm | What the CLI gets |
+|---|---|
+| `cli` / `cli+skill` | shell restricted to `gh`, token only in the shell env, empty `GH_CONFIG_DIR` |
+| `mcp-full` / `mcp-scoped` | built-in tools off, only the GitHub MCP server |
+| `mcp-proxy` / `mcp-proxy-passthrough` | GitHub MCP behind leanproxy-mcp (router or passthrough) |
+
+Caveats, read before publishing numbers:
+
+- Cost is the API-equivalent price of the reported tokens, not what the subscription bills.
+- Each CLI adds its own system prompt and tools, so compare arms within one CLI,
+  never Claude Code against Codex.
+- Antigravity does not return thinking text; token counts only.
+- Vendor terms on scripted use of subscriptions change; check them before running in CI.
+  Do not put a ChatGPT or Claude sign-in in a public CI runner.
+- The harnesses are tested against recorded-format fake streams (`tests/fake_cli.py`);
+  if a CLI changes its JSON events, open an issue with a sample.
+
 ## Summary report
 
 `ifbench summary` prints one table per (pair, model): success rate with a Wilson 95% interval, median input tokens with a bootstrap interval, the first request's input tokens (the arm's fixed context cost), output tokens, median cost and cost per successful run, turns, tool calls, the share of tool calls that failed, wall time, and the per-task median token ratio against the `cli` arm. A per-task pass matrix sits under each table.
@@ -97,8 +128,8 @@ Tasks live in `src/ifbench/pairs/github/tasks/{read,write}.yaml`. Prompts never 
 ## Roadmap
 
 - **M0** (done): skeleton, GitHub pair, 4 arms, 10 tasks, CI with a mock dry run
-- **M1** (this): tool-search and leanproxy-mcp arms, 30 tasks, cost table, Markdown summary
-- **M2**: subscription track: Claude Code, Codex CLI and Antigravity CLI headless runners
+- **M1** (done): tool-search and leanproxy-mcp arms, 30 tasks, cost table, Markdown summary
+- **M2** (this): subscription track: Claude Code, Codex CLI and Antigravity CLI headless runners
 - **M3**: reasoning-quality scoring: invented flags/tools, schema errors, retries, judge labels
 - **M4**: HTML report with side-by-side transcripts, v0.1
 

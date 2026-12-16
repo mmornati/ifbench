@@ -123,6 +123,37 @@ def _cmd_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_native(args: argparse.Namespace) -> int:
+    import asyncio
+
+    from .native.base import NATIVE_ARMS
+    from .native.runner import run_native
+    from .pairs.github import load_tasks
+    from .record import write_jsonl
+
+    arms = list(NATIVE_ARMS) if args.arms == "all" else args.arms.split(",")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    out = Path(args.out or f"runs/native-{args.cli}-{stamp}.jsonl")
+    records = asyncio.run(
+        run_native(
+            cli=args.cli,
+            arms=arms,
+            tasks=load_tasks(args.tasks),
+            reps=args.reps,
+            model=args.model,
+            timeout=args.timeout,
+            dry_run=args.dry_run,
+            out_dir=out.parent / "transcripts",
+            reuse_fixture=args.reuse_fixture,
+        )
+    )
+    write_jsonl(records, out)
+    ok = sum(1 for r in records if r.success)
+    drift = sum(r.drift_calls for r in records)
+    print(f"{len(records)} runs, {ok} passed, {drift} calls bypassed the MCP arm. Records: {out}")
+    return 0
+
+
 def _cmd_summary(args: argparse.Namespace) -> int:
     from .record import read_jsonl
     from .report.summary import render
@@ -166,6 +197,20 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--display", default="rich", choices=["rich", "plain", "none", "full"])
     run.add_argument("--summary", action="store_true", help="print the Markdown summary")
     run.set_defaults(fn=_cmd_run)
+
+    nat = sub.add_parser(
+        "native", help="subscription track: run the suite through Claude Code, Codex or agy"
+    )
+    nat.add_argument("--cli", required=True, choices=["claude-code", "codex", "antigravity"])
+    nat.add_argument("--arms", default="all", help="comma separated, or 'all'")
+    nat.add_argument("--model", help="model name as the CLI expects it (default: CLI default)")
+    nat.add_argument("--tasks", default="all")
+    nat.add_argument("--reps", type=int, default=1)
+    nat.add_argument("--timeout", type=int, default=600, help="seconds per run")
+    nat.add_argument("--reuse-fixture", help="owner/name of an already seeded read fixture")
+    nat.add_argument("--dry-run", action="store_true", help="fake GitHub (use with a fake CLI)")
+    nat.add_argument("--out", help="JSONL output path")
+    nat.set_defaults(fn=_cmd_native)
 
     summ = sub.add_parser("summary", help="Markdown summary of run records")
     summ.add_argument("records", nargs="+", help="JSONL files")

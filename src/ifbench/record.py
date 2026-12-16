@@ -59,6 +59,9 @@ class RunRecord:
     error: str | None = None
     limit: str | None = None
     calls: list[dict[str, Any]] = field(default_factory=list)
+    drift_calls: int = 0
+    transcript: str | None = None
+    reported_cost_usd: float | None = None
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False)

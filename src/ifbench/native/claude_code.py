@@ -1,0 +1,121 @@
+"""Claude Code in headless mode (`claude -p --output-format stream-json`)."""
+
+from __future__ import annotations
+
+import json
+import os
+
+from .base import (
+    ArmContext,
+    Invocation,
+    NativeHarness,
+    ParsedCall,
+    ParsedRun,
+    load_events,
+    text_of,
+)
+
+# Shell programs the CLI arms may run without a permission prompt. Anything else
+# is denied (permission mode dontAsk), so the agent cannot touch the machine.
+CLI_ALLOW = ("gh", "jq", "base64", "echo", "printf", "head", "tail", "grep", "wc", "sort", "cat")
+
+
+class ClaudeCode(NativeHarness):
+    name = "claude-code"
+    default_command = "claude"
+    command_env = "IFBENCH_CLAUDE_CODE_COMMAND"
+
+    def invocation(self, ctx: ArmContext) -> Invocation:
+        argv = [
+            *self.command(),
+            "-p",
+            ctx.full_prompt(),
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--strict-mcp-config",
+            "--setting-sources",
+            "project",
+            "--permission-mode",
+            "dontAsk",
+        ]
+        if ctx.model:
+            argv += ["--model", ctx.model]
+        server = ctx.mcp_server()
+        if server is None:
+            argv += ["--tools", "Bash"]
+            argv += ["--allowedTools", *[f"Bash({p}:*)" for p in CLI_ALLOW]]
+        else:
+            config = ctx.workdir / "mcp.json"
+            config.write_text(
+                json.dumps(
+                    {
+                        "mcpServers": {
+                            server.name: {
+                                "type": "stdio",
+                                "command": server.command,
+                                "args": server.args,
+                                "env": server.env,
+                            }
+                        }
+                    }
+                )
+            )
+            os.chmod(config, 0o600)
+            argv += ["--tools", "", "--mcp-config", str(config)]
+            argv += ["--allowedTools", f"mcp__{server.name}"]
+        return Invocation(argv=argv, env=ctx.cli_env(), cwd=ctx.workdir)
+
+    def parse(self, lines: list[str]) -> ParsedRun:
+        run = ParsedRun()
+        pending: dict[str, ParsedCall] = {}
+        for ev in load_events(lines):
+            kind = ev.get("type")
+            if kind == "system" and ev.get("subtype") == "init":
+                run.model = ev.get("model")
+            elif kind == "assistant":
+                msg = ev.get("message", {})
+                usage = msg.get("usage") or {}
+                if run.first_request_input_tokens is None and usage:
+                    run.first_request_input_tokens = (
+                        usage.get("input_tokens", 0)
+                        + usage.get("cache_read_input_tokens", 0)
+                        + usage.get("cache_creation_input_tokens", 0)
+                    )
+                for block in msg.get("content", []):
+                    if block.get("type") == "tool_use":
+                        args = block.get("input")
+                        call = ParsedCall(
+                            tool=block.get("name", ""),
+                            arguments=args,
+                            shell_command=args.get("command")
+                            if block.get("name") == "Bash" and isinstance(args, dict)
+                            else None,
+                        )
+                        pending[block.get("id", "")] = call
+                        run.calls.append(call)
+                    elif block.get("type") == "thinking" and block.get("thinking"):
+                        run.thinking.append(block["thinking"])
+            elif kind == "user":
+                for block in ev.get("message", {}).get("content", []):
+                    if isinstance(block, dict) and block.get("type") == "tool_result":
+                        call = pending.get(block.get("tool_use_id", ""))
+                        if call:
+                            text = text_of(block.get("content"))
+                            call.result_chars = len(text)
+                            if block.get("is_error"):
+                                call.failed, call.error = True, text[:500]
+            elif kind == "result":
+                usage = ev.get("usage") or {}
+                run.input_tokens = usage.get("input_tokens", 0)
+                run.output_tokens = usage.get("output_tokens", 0)
+                run.cache_read_tokens = usage.get("cache_read_input_tokens", 0)
+                run.cache_write_tokens = usage.get("cache_creation_input_tokens", 0)
+                run.turns = ev.get("num_turns", 0)
+                run.reported_cost_usd = ev.get("total_cost_usd")
+                if ev.get("duration_ms") is not None:
+                    run.duration_s = ev["duration_ms"] / 1000
+                run.answer = ev.get("result") or ""
+                if ev.get("is_error") or ev.get("subtype", "success") != "success":
+                    run.error = ev.get("subtype") or "error"
+        return run
