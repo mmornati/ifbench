@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Postgres pair: Postgres MCP Pro vs psql, 16 read and 10 write tasks on a seeded shop
+  schema, one private database per evaluation, SQL-computed checks
+- Pairs are pluggable: credentials as templates in pair.yaml, `--pair` on run, native and
+  tasks, client-side tool filtering for `mcp-scoped`, per-pair drift patterns
+- Quality: SQL errors classified as `unknown_identifier` (counted as invented) and `sql_syntax`
+
 ## 0.1.0 (2026-12-16)
 
 First release: the framework is complete, no benchmark results are published yet.

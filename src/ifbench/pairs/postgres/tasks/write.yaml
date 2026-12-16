@@ -1,0 +1,139 @@
+# Write tasks get a fresh copy of the fixture in schema {schema}; {ref} is the pristine copy.
+- id: pg-w01
+  tags: [ddl]
+  prompt: >-
+    In the Postgres database, schema `{schema}`: add an optional `phone` text column to the
+    `customers` table.
+  checks:
+    - sql_true: >-
+        SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '{schema}'
+        AND table_name = 'customers' AND column_name = 'phone' AND data_type = 'text'
+        AND is_nullable = 'YES')
+
+- id: pg-w02
+  tags: [update, dates]
+  prompt: >-
+    In the Postgres database, schema `{schema}`: cancel every order that is still pending and
+    was placed before 1 January 2026 (UTC). Do not change any other order.
+  checks:
+    - sql_true: >-
+        SELECT NOT EXISTS (SELECT 1 FROM {schema}.orders WHERE status = 'pending'
+        AND ordered_at < timestamptz '2026-01-01 00:00:00+00')
+    - sql_true: >-
+        SELECT NOT EXISTS (
+          SELECT 1 FROM {schema}.orders o JOIN {ref}.orders r USING (id)
+          WHERE o.status IS DISTINCT FROM CASE WHEN r.status = 'pending'
+            AND r.ordered_at < timestamptz '2026-01-01 00:00:00+00' THEN 'cancelled'
+            ELSE r.status END)
+
+- id: pg-w03
+  tags: [ddl, index]
+  prompt: >-
+    In the Postgres database, schema `{schema}`: queries that look up order items by product
+    are slow. Add an index that fixes that.
+  checks:
+    - sql_true: >-
+        SELECT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid
+        JOIN pg_namespace n ON n.oid = t.relnamespace
+        JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = i.indkey[0]
+        WHERE n.nspname = '{schema}' AND t.relname = 'order_items' AND a.attname = 'product_id')
+
+- id: pg-w04
+  tags: [insert]
+  prompt: >-
+    In the Postgres database, schema `{schema}`: add a new product with SKU `SKU-0041`, named
+    "Travel Mug", in the `home` category, priced 14.99, with 25 units in stock.
+  checks:
+    - sql_true: >-
+        SELECT EXISTS (SELECT 1 FROM {schema}.products WHERE sku = 'SKU-0041'
+        AND name = 'Travel Mug' AND category = 'home' AND price = 14.99 AND stock = 25
+        AND NOT discontinued)
+    - sql_true: "SELECT count(*) = 41 FROM {schema}.products"
+
+- id: pg-w05
+  tags: [update, anti-join, dates]
+  prompt: >-
+    In the Postgres database, schema `{schema}`: deactivate every active customer who has not
+    placed an order since 1 January 2026 (UTC). Leave everyone else unchanged.
+  checks:
+    - sql_true: >-
+        SELECT NOT EXISTS (
+          SELECT 1 FROM {schema}.customers c JOIN {ref}.customers r USING (id)
+          WHERE c.is_active IS DISTINCT FROM (r.is_active AND EXISTS (
+            SELECT 1 FROM {ref}.orders o WHERE o.customer_id = r.id
+            AND o.ordered_at >= timestamptz '2026-01-01 00:00:00+00')))
+
+- id: pg-w06
+  tags: [delete]
+  prompt: >-
+    In the Postgres database, schema `{schema}`: delete the one-star reviews that have no
+    text. Keep every other review.
+  checks:
+    - sql_true: >-
+        SELECT (SELECT count(*) FROM {schema}.reviews) =
+               (SELECT count(*) FROM {ref}.reviews WHERE NOT (rating = 1 AND body = ''))
+    - sql_true: >-
+        SELECT NOT EXISTS (SELECT 1 FROM {schema}.reviews WHERE rating = 1 AND body = '')
+
+- id: pg-w07
+  tags: [ddl, view, documentation]
+  prompt: >-
+    In the Postgres database, schema `{schema}`: create a view named `customer_revenue` with
+    columns `customer_id` and `revenue`, one row per customer who has revenue, using the
+    definition of revenue documented in the database.
+  checks:
+    - sql_true: >-
+        SELECT EXISTS (SELECT 1 FROM information_schema.views
+        WHERE table_schema = '{schema}' AND table_name = 'customer_revenue')
+    - sql_true: >-
+        SELECT (SELECT sum(revenue) FROM {schema}.customer_revenue) =
+               (SELECT sum(oi.quantity * oi.unit_price) FROM {ref}.orders o
+                JOIN {ref}.order_items oi ON oi.order_id = o.id
+                WHERE o.status IN ('paid', 'shipped'))
+    - sql_true: >-
+        SELECT (SELECT count(*) FROM {schema}.customer_revenue) =
+               (SELECT count(DISTINCT customer_id) FROM {ref}.orders
+                WHERE status IN ('paid', 'shipped'))
+
+- id: pg-w08
+  tags: [update]
+  prompt: >-
+    In the Postgres database, schema `{schema}`: every product that is out of stock should be
+    marked as discontinued. Make it so.
+  checks:
+    - sql_true: >-
+        SELECT NOT EXISTS (
+          SELECT 1 FROM {schema}.products p JOIN {ref}.products r USING (id)
+          WHERE p.discontinued IS DISTINCT FROM (r.discontinued OR r.stock = 0))
+
+- id: pg-w09
+  tags: [ddl, rename]
+  prompt: >-
+    In the Postgres database, schema `{schema}`: rename the `name` column of `products` to
+    `product_name`, keeping the data.
+  checks:
+    - sql_true: >-
+        SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '{schema}'
+        AND table_name = 'products' AND column_name = 'product_name')
+        AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '{schema}'
+        AND table_name = 'products' AND column_name = 'name')
+    - sql_true: >-
+        SELECT NOT EXISTS (SELECT 1 FROM {schema}.products p JOIN {ref}.products r USING (id)
+        WHERE p.product_name IS DISTINCT FROM r.name)
+
+- id: pg-w10
+  tags: [update, multi-table]
+  prompt: >-
+    In the Postgres database, schema `{schema}`: customer customer070@example.com moved to
+    Spain. Update their country, and the shipping country of their orders that have not been
+    shipped yet (pending or paid). Leave their other orders unchanged.
+  checks:
+    - sql_true: >-
+        SELECT country = 'Spain' FROM {schema}.customers WHERE email = 'customer070@example.com'
+    - sql_true: >-
+        SELECT NOT EXISTS (
+          SELECT 1 FROM {schema}.orders o JOIN {ref}.orders r USING (id)
+          JOIN {ref}.customers c ON c.id = r.customer_id
+          WHERE o.shipping_country IS DISTINCT FROM CASE
+            WHEN c.email = 'customer070@example.com' AND r.status IN ('pending', 'paid')
+            THEN 'Spain' ELSE r.shipping_country END)

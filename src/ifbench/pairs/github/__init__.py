@@ -9,6 +9,9 @@ from typing import Any
 
 import yaml
 
+from ..base import CheckResult, Pair, PairEnv
+from ..base import load_tasks as _load_tasks
+from .checks import run_checks
 from .client import FakeGitHub, GitHubAPI, GitHubClient
 from .fixture import FixtureState, load_spec, seed
 
@@ -23,21 +26,10 @@ def load_pair() -> dict[str, Any]:
 
 
 def load_tasks(selection: str | list[str] = "all") -> list[dict[str, Any]]:
-    tasks: list[dict[str, Any]] = []
-    for path in sorted((PAIR_DIR / "tasks").glob("*.yaml")):
-        kind = path.stem  # read / write
-        for item in yaml.safe_load(path.read_text()) or []:
-            tasks.append({"kind": kind, **item})
-    if selection == "all":
-        return tasks
-    wanted = selection.split(",") if isinstance(selection, str) else selection
-    by_prefix = [t for t in tasks if any(t["id"] == w or t["id"].startswith(w) for w in wanted)]
-    if not by_prefix:
-        raise ValueError(f"no tasks match {selection!r}")
-    return by_prefix
+    return _load_tasks(PAIR_DIR, selection)
 
 
-class GitHubEnv:
+class GitHubEnv(PairEnv):
     """Owns the API client and the fixture repositories for one evaluation."""
 
     def __init__(self, dry_run: bool = False, owner: str | None = None, keep: bool = False):
@@ -55,6 +47,7 @@ class GitHubEnv:
                 )
             self.token = token
             self.api = GitHubClient(token)
+        self.credentials = {"token": self.token}
         self._owner = owner or os.environ.get(OWNER_ENV)
         self._shared: FixtureState | None = None
         self._lock = asyncio.Lock()
@@ -89,5 +82,22 @@ class GitHubEnv:
         if not self.keep:
             await self.api.delete_repo(state.repo)
 
+    async def fixture(self, kind: str, reuse: str | None = None) -> FixtureState:
+        return await (self.fresh_fixture() if kind == "write" else self.shared_fixture(reuse))
 
-__all__ = ["GitHubEnv", "FixtureState", "load_pair", "load_tasks", "PAIR_DIR"]
+    def fixture_from_json(self, raw: str) -> FixtureState:
+        return FixtureState.from_json(raw)
+
+    async def check(
+        self, fixture: FixtureState, answer: str, checks: list[dict[str, Any]]
+    ) -> list[CheckResult]:
+        return await run_checks(self.api, fixture, answer, checks)
+
+
+def make_env(dry_run: bool = False, keep: bool = False, **_: Any) -> GitHubEnv:
+    return GitHubEnv(dry_run=dry_run, keep=keep)
+
+
+PAIR = Pair(name="github", dir=PAIR_DIR, make_env=make_env)
+
+__all__ = ["PAIR", "GitHubEnv", "FixtureState", "load_pair", "load_tasks", "PAIR_DIR"]

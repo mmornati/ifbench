@@ -29,13 +29,24 @@ DRY_RUN_STEPS = {
 DRY_RUN_STEPS["mcp-proxy-raw"] = DRY_RUN_STEPS["mcp-proxy"]
 
 
-def dry_run_model(arm: str):
+def all_task_prompts() -> dict[str, dict]:
+    """Every pair's tasks by id (ids carry a pair prefix, so they never collide)."""
+    from .pairs import PAIR_NAMES, get_pair
+
+    return {t["id"]: t for name in PAIR_NAMES for t in get_pair(name).tasks("all")}
+
+
+def dry_run_model(arm: str, pair: str = "github"):
     """A scripted mock model: the arm's tool calls, then submit, forever (no network)."""
     import itertools
 
     from inspect_ai.model import ModelOutput, ModelUsage, get_model
 
-    script = [*DRY_RUN_STEPS[arm], ("submit", {"answer": "dry run answer 3"})]
+    steps = [
+        (tool, {**args, "server": pair} if "server" in args else args)
+        for tool, args in DRY_RUN_STEPS[arm]
+    ]
+    script = [*steps, ("submit", {"answer": "dry run answer 3"})]
 
     def outputs():
         for step in itertools.cycle(script):
@@ -49,21 +60,27 @@ def dry_run_model(arm: str):
 def _cmd_run(args: argparse.Namespace) -> int:
     from inspect_ai import eval as inspect_eval
 
-    from .arms import ARMS
+    from .arms import ARMS, has_scoped
+    from .pairs import PAIR_NAMES, get_pair
     from .record import log_records, write_jsonl
-    from .task import github
+    from .task import ifbench
 
-    if args.pair != "github":
-        print(f"unknown pair {args.pair!r}; available: github", file=sys.stderr)
+    if args.pair not in PAIR_NAMES:
+        print(f"unknown pair {args.pair!r}; available: {', '.join(PAIR_NAMES)}", file=sys.stderr)
         return 2
-    arms = ARMS if args.arms == "all" else tuple(a.strip() for a in args.arms.split(","))
+    config = get_pair(args.pair).config()
+    if args.arms == "all":
+        arms = tuple(a for a in ARMS if a != "mcp-scoped" or has_scoped(config))
+    else:
+        arms = tuple(a.strip() for a in args.arms.split(","))
     model = DRY_RUN_MODEL if args.dry_run else args.model
     if not model:
         print("--model is required (or use --dry-run)", file=sys.stderr)
         return 2
     message_limit = args.message_limit or (12 if args.dry_run else 60)
     tasks = [
-        github(
+        ifbench(
+            pair=args.pair,
             arm=arm,
             tasks=args.tasks,
             dry_run=args.dry_run,
@@ -79,7 +96,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
             for t in tasks
             for log in inspect_eval(
                 t,
-                model=dry_run_model(t.metadata["arm"]),
+                model=dry_run_model(t.metadata["arm"], args.pair),
                 epochs=args.reps,
                 log_dir=args.log_dir,
                 max_samples=1,
@@ -126,19 +143,26 @@ def _cmd_export(args: argparse.Namespace) -> int:
 def _cmd_native(args: argparse.Namespace) -> int:
     import asyncio
 
+    from .arms import has_scoped
     from .native.base import NATIVE_ARMS
     from .native.runner import run_native
-    from .pairs.github import load_tasks
+    from .pairs import get_pair
     from .record import write_jsonl
 
-    arms = list(NATIVE_ARMS) if args.arms == "all" else args.arms.split(",")
+    spec = get_pair(args.pair)
+    if args.arms == "all":
+        scoped = has_scoped(spec.config())
+        arms = [a for a in NATIVE_ARMS if a != "mcp-scoped" or scoped]
+    else:
+        arms = args.arms.split(",")
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    out = Path(args.out or f"runs/native-{args.cli}-{stamp}.jsonl")
+    out = Path(args.out or f"runs/native-{args.pair}-{args.cli}-{stamp}.jsonl")
     records = asyncio.run(
         run_native(
+            pair=args.pair,
             cli=args.cli,
             arms=arms,
-            tasks=load_tasks(args.tasks),
+            tasks=spec.tasks(args.tasks),
             reps=args.reps,
             model=args.model,
             timeout=args.timeout,
@@ -172,7 +196,6 @@ def _cmd_quality(args: argparse.Namespace) -> int:
     import asyncio
     import json
 
-    from .pairs.github import load_tasks
     from .quality import analyze_records
     from .record import read_jsonl
 
@@ -181,7 +204,7 @@ def _cmd_quality(args: argparse.Namespace) -> int:
     if args.judge:
         from .quality.judge import judge_records
 
-        prompts = {t["id"]: t["prompt"] for t in load_tasks("all")}
+        prompts = {k: t["prompt"] for k, t in all_task_prompts().items()}
         n = asyncio.run(judge_records(records, prompts, args.judge, only_failed=not args.all_runs))
         print(f"judged {n} runs with {args.judge}", file=sys.stderr)
     out = Path(args.out)
@@ -193,12 +216,11 @@ def _cmd_quality(args: argparse.Namespace) -> int:
 
 
 def _cmd_report(args: argparse.Namespace) -> int:
-    from .pairs.github import load_tasks
     from .record import read_jsonl
     from .report.html import write_report
 
     records = [r for p in args.records for r in read_jsonl(Path(p))]
-    tasks = {t["id"]: t for t in load_tasks("all")}
+    tasks = all_task_prompts()
     out = write_report(
         records, Path(args.out), tasks, baseline=args.baseline, title=args.title, note=args.note
     )
@@ -207,9 +229,9 @@ def _cmd_report(args: argparse.Namespace) -> int:
 
 
 def _cmd_tasks(args: argparse.Namespace) -> int:
-    from .pairs.github import load_tasks
+    from .pairs import get_pair
 
-    for t in load_tasks(args.tasks):
+    for t in get_pair(args.pair).tasks(args.tasks):
         print(f"{t['id']:8} {t['kind']:5} {','.join(t.get('tags', [])):28} {t['prompt'][:70]}")
     return 0
 
@@ -239,6 +261,7 @@ def build_parser() -> argparse.ArgumentParser:
     nat = sub.add_parser(
         "native", help="subscription track: run the suite through Claude Code, Codex or agy"
     )
+    nat.add_argument("--pair", default="github")
     nat.add_argument("--cli", required=True, choices=["claude-code", "codex", "antigravity"])
     nat.add_argument("--arms", default="all", help="comma separated, or 'all'")
     nat.add_argument("--model", help="model name as the CLI expects it (default: CLI default)")
@@ -279,6 +302,7 @@ def build_parser() -> argparse.ArgumentParser:
     exp.set_defaults(fn=_cmd_export)
 
     tasks = sub.add_parser("tasks", help="list tasks")
+    tasks.add_argument("--pair", default="github")
     tasks.add_argument("--tasks", default="all")
     tasks.set_defaults(fn=_cmd_tasks)
     return p

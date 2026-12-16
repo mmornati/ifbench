@@ -9,19 +9,11 @@ from __future__ import annotations
 
 import re
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 from typing import Any
 
+from ..base import CheckResult
 from .client import GitHubAPI
 from .fixture import FixtureState
-
-
-@dataclass
-class CheckResult:
-    name: str
-    passed: bool
-    detail: str = ""
-
 
 CheckFn = Callable[[GitHubAPI, FixtureState, str, Any], Awaitable[CheckResult]]
 REGISTRY: dict[str, CheckFn] = {}

@@ -1,0 +1,33 @@
+# Postgres pair: Postgres MCP Pro (crystaldba/postgres-mcp) vs the `psql` CLI.
+name: postgres
+description: Postgres MCP server vs psql
+
+mcp:
+  # Install once (pins work around its stale pins on PyPI):
+  #   printf 'pglast==7.25\nmcp<2\n' > /tmp/pg-overrides.txt
+  #   uv tool install --python 3.12 --overrides /tmp/pg-overrides.txt postgres-mcp==0.3.0
+  command: postgres-mcp
+  args: [--access-mode, unrestricted]
+  env: {DATABASE_URI: "{url}"}
+  # mcp-scoped: the four tools the suite needs (the server has no selection
+  # setting, so the API track filters on the client; the native track skips it).
+  scoped_tools: [list_schemas, list_objects, get_object_details, execute_sql]
+
+cli:
+  env:
+    PGHOST: "{host}"
+    PGPORT: "{port}"
+    PGUSER: "{user}"
+    PGPASSWORD: "{password}"
+    PGDATABASE: "{dbname}"
+  program: psql
+  allowed: [psql]
+  intro: >-
+    The PostgreSQL client `psql` is installed and already configured to connect to the
+    database (no connection arguments needed). It runs non-interactively, so pass SQL with
+    -c or a here-document.
+
+skill: skill.md
+
+# Shell calls that reach the database directly; counted as drift in MCP arms.
+drift: '(^|[\s;|&(])(psql|pg_dump|pg_restore)\s'

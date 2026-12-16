@@ -16,8 +16,9 @@ from typing import Any
 import yaml
 from inspect_ai.tool import Tool, ToolSource, mcp_server_stdio, mcp_tools
 
+from .pairs.base import render_env
 from .tools.search import search_surface
-from .tools.shell import make_shell
+from .tools.shell import DEFAULT_ALLOWED, make_shell
 
 BASE_PROMPT = (
     "You are an engineering agent. Complete the user's task using only the tools provided. "
@@ -28,7 +29,9 @@ BASE_PROMPT = (
 ARMS = ("cli", "cli+skill", "mcp-full", "mcp-scoped", "mcp+search", "mcp-proxy", "mcp-proxy-raw")
 DEFAULT_ARMS = ARMS
 LEANPROXY_ENV = "IFBENCH_LEANPROXY_COMMAND"
-UPSTREAM_TOKEN_ENV = "IFBENCH_UPSTREAM_TOKEN"
+UPSTREAM_PREFIX = "IFBENCH_UPSTREAM_"
+# Generic text utilities every CLI arm may use; pairs add their own programs.
+UTILITIES = DEFAULT_ALLOWED - {"gh", "git", "base64"}
 
 
 @dataclass
@@ -51,40 +54,70 @@ def mcp_command(pair: dict[str, Any]) -> tuple[str, list[str]]:
     return pair["mcp"]["command"], list(pair["mcp"].get("args", []))
 
 
-def mcp_env(pair: dict[str, Any], token: str, scoped: bool = False) -> dict[str, str]:
-    """Environment for the MCP server: the token plus the full or scoped tool selection."""
+def secret_env(pair: dict[str, Any], credentials: dict[str, str]) -> dict[str, str]:
+    """The MCP server's credential variables, filled in."""
+    return render_env(pair["mcp"].get("env"), credentials)
+
+
+def mcp_env(
+    pair: dict[str, Any], credentials: dict[str, str], scoped: bool = False
+) -> dict[str, str]:
+    """Environment for the MCP server: credentials plus the full or scoped tool selection."""
     mcp = pair["mcp"]
     selection = mcp.get("scoped_env" if scoped else "full_env") or {}
     clean = {k: "".join(str(v).split()) for k, v in selection.items()}
-    return {mcp["token_env"]: token, **clean}
+    return {**secret_env(pair, credentials), **clean}
 
 
-def build_arm(arm: str, pair: dict[str, Any], pair_dir: Path, token: str) -> ArmSurface:
+def scoped_tools(pair: dict[str, Any]) -> list[str] | None:
+    """Client-side tool filter for mcp-scoped, for servers without a selection setting."""
+    tools = pair["mcp"].get("scoped_tools")
+    return list(tools) if tools else None
+
+
+def has_scoped(pair: dict[str, Any]) -> bool:
+    return bool(pair["mcp"].get("scoped_env") or pair["mcp"].get("scoped_tools"))
+
+
+def cli_allowed(pair: dict[str, Any]) -> frozenset[str]:
+    cli = pair["cli"]
+    return UTILITIES | set(cli.get("allowed") or [cli["program"]])
+
+
+def build_arm(
+    arm: str, pair: dict[str, Any], pair_dir: Path, credentials: dict[str, str]
+) -> ArmSurface:
     """Build the tools and system prompt for `arm` of a pair config."""
     if arm in ("cli", "cli+skill"):
         cli = pair["cli"]
         prompt = f"{BASE_PROMPT}\n\n{cli.get('intro', '')}".strip()
         if arm == "cli+skill":
             prompt += "\n\n" + (pair_dir / pair["skill"]).read_text()
-        shell = make_shell(env={cli["token_env"]: token})
+        shell = make_shell(env=render_env(cli.get("env"), credentials), allowed=cli_allowed(pair))
         return ArmSurface(arm, "cli", [shell], prompt, {"program": cli.get("program")})
 
     if arm in ("mcp-full", "mcp-scoped"):
-        env = mcp_env(pair, token, scoped=arm == "mcp-scoped")
+        scoped = arm == "mcp-scoped"
+        if scoped and not has_scoped(pair):
+            raise ValueError(f"pair {pair['name']!r} defines no scoped tool set")
+        env = mcp_env(pair, credentials, scoped=scoped)
         command, args = mcp_command(pair)
         server = mcp_server_stdio(name=pair["name"], command=command, args=args, env=env)
-        return ArmSurface(arm, "mcp", [mcp_tools(server)], BASE_PROMPT, {"env_keys": sorted(env)})
+        tools = scoped_tools(pair) if scoped else None
+        source = mcp_tools(server, tools=tools) if tools else mcp_tools(server)
+        details = {"env_keys": sorted(env), **({"tools": tools} if tools else {})}
+        return ArmSurface(arm, "mcp", [source], BASE_PROMPT, details)
 
     if arm == "mcp+search":
         command, args = mcp_command(pair)
         server = mcp_server_stdio(
-            name=pair["name"], command=command, args=args, env=mcp_env(pair, token)
+            name=pair["name"], command=command, args=args, env=mcp_env(pair, credentials)
         )
         return ArmSurface(arm, "mcp", search_surface(server), BASE_PROMPT, {"search": "bm25"})
 
     if arm in ("mcp-proxy", "mcp-proxy-raw"):
         governor = arm == "mcp-proxy"
-        command, args, env = leanproxy_command(pair, token, governor=governor)
+        command, args, env = leanproxy_command(pair, credentials, governor=governor)
         server = mcp_server_stdio(name=f"{pair['name']}-proxy", command=command, args=args, env=env)
         details = {"proxy": "leanproxy-mcp", "exposure": "router", "response_governor": governor}
         return ArmSurface(arm, "mcp", [mcp_tools(server)], BASE_PROMPT, details)
@@ -95,9 +128,11 @@ def build_arm(arm: str, pair: dict[str, Any], pair_dir: Path, token: str) -> Arm
 def leanproxy_config(pair: dict[str, Any], governor: bool, max_tokens: int = 4000) -> dict:
     """leanproxy-mcp config with the pair's MCP server as the only upstream."""
     command, args = mcp_command(pair)
-    mcp = pair["mcp"]
-    upstream_env = [f"{mcp['token_env']}=${{{UPSTREAM_TOKEN_ENV}}}"]
-    upstream_env += [f"{k}={v}" for k, v in mcp_env(pair, "").items() if k != mcp["token_env"]]
+    secrets = list((pair["mcp"].get("env") or {}).keys())
+    # secrets stay out of the config file: leanproxy expands ${VAR} from its own env
+    upstream_env = [f"{k}=${{{UPSTREAM_PREFIX}{k}}}" for k in secrets]
+    selection = pair["mcp"].get("full_env") or {}
+    upstream_env += [f"{k}={''.join(str(v).split())}" for k, v in selection.items()]
     return {
         "version": "1",
         "servers": [
@@ -116,7 +151,7 @@ def leanproxy_config(pair: dict[str, Any], governor: bool, max_tokens: int = 400
 
 
 def leanproxy_command(
-    pair: dict[str, Any], token: str, governor: bool, exposure: str = "router"
+    pair: dict[str, Any], credentials: dict[str, str], governor: bool, exposure: str = "router"
 ) -> tuple[str, list[str], dict[str, str]]:
     """Command, args and env to start leanproxy-mcp with a private HOME.
 
@@ -132,5 +167,6 @@ def leanproxy_command(
         yaml.safe_dump(leanproxy_config(pair, governor), fh, sort_keys=False)
     binary = shlex.split(os.environ.get(LEANPROXY_ENV, "leanproxy-mcp"))
     args = [*binary[1:], "server", "run", "--stdio", "--config", config, "--exposure", exposure]
-    env = {"HOME": home, "XDG_CONFIG_HOME": home, UPSTREAM_TOKEN_ENV: token}
+    env = {"HOME": home, "XDG_CONFIG_HOME": home}
+    env.update({f"{UPSTREAM_PREFIX}{k}": v for k, v in secret_env(pair, credentials).items()})
     return binary[0], args, env
