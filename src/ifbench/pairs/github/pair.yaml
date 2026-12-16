@@ -5,12 +5,20 @@ description: GitHub MCP server vs gh CLI
 mcp:
   # Any command that starts github-mcp-server over stdio. The Docker form needs no install:
   #   command: docker
-  #   args: [run, -i, --rm, -e, GITHUB_PERSONAL_ACCESS_TOKEN, -e, GITHUB_TOOLSETS, ghcr.io/github/github-mcp-server]
+  #   args: [run, -i, --rm, -e, GITHUB_PERSONAL_ACCESS_TOKEN, -e, GITHUB_TOOLSETS, -e, GITHUB_TOOLS, ghcr.io/github/github-mcp-server]
   command: github-mcp-server
   args: [stdio]
   token_env: GITHUB_PERSONAL_ACCESS_TOKEN
-  toolsets_env: GITHUB_TOOLSETS
-  scoped_toolsets: [repos, issues, pull_requests]
+  # mcp-full: what a user would enable. "default" lacks label management, which
+  # the suite needs, so labels is added (about 50 tools).
+  full_env: {GITHUB_TOOLSETS: "default,labels"}
+  # mcp-scoped: exactly the tools the suite needs.
+  scoped_env:
+    GITHUB_TOOLS: >-
+      list_issues,issue_read,issue_write,add_issue_comment,search_issues,
+      list_pull_requests,pull_request_read,create_pull_request,create_branch,
+      create_or_update_file,get_file_contents,get_latest_release,list_releases,
+      list_branches,label_write,list_label
 
 cli:
   token_env: GH_TOKEN

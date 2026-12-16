@@ -11,7 +11,10 @@ app = MCPServer("fake-github")
 def list_issues(repo: str, state: str = "open", label: str | None = None) -> str:
     """List issues in a repository."""
     toolsets = os.environ.get("GITHUB_TOOLSETS", "default")
-    return f"repo={repo} state={state} label={label} toolsets={toolsets} issues=[1,4,6]"
+    tools = os.environ.get("GITHUB_TOOLS", "")
+    return (
+        f"repo={repo} state={state} label={label} toolsets={toolsets} tools={tools} issues=[1,4,6]"
+    )
 
 
 @app.tool()

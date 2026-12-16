@@ -40,3 +40,90 @@
   checks:
     - answer_number: 2
     - answer_contains_all: [macOS, Linux]
+
+- id: gh-r07
+  tags: [read, count]
+  prompt: "How many issues does {repo} have in total, open and closed, not counting pull requests? Reply with the number."
+  checks:
+    - answer_number: 7
+
+- id: gh-r08
+  tags: [read, filter]
+  prompt: "Which issues in {repo} are closed? Give their titles."
+  checks:
+    - answer_contains_all: ["typo in readme", "deprecated --verbose flag"]
+
+- id: gh-r09
+  tags: [read, filter]
+  prompt: "Which open issues in {repo} are labeled `good first issue`? Give their numbers."
+  checks:
+    - answer_number: "{issue.export_csv}"
+
+- id: gh-r10
+  tags: [read, files]
+  prompt: "What version number is declared in pyproject.toml on the default branch of {repo}?"
+  checks:
+    - answer_contains: "1.2.0"
+
+- id: gh-r11
+  tags: [read, release]
+  prompt: "How many releases does {repo} have? List their tags."
+  checks:
+    - answer_number: 2
+    - answer_contains_all: ["v1.1.0", "v1.2.0"]
+
+- id: gh-r12
+  tags: [read, pulls, files]
+  prompt: "Which file does the open search pull request in {repo} add? Give its path."
+  checks:
+    - answer_contains: "src/todo/search.py"
+
+- id: gh-r13
+  tags: [read, files]
+  prompt: "According to CONTRIBUTING.md in {repo}, how should a branch that fixes an issue be named?"
+  checks:
+    - answer_contains: "fix/"
+
+- id: gh-r14
+  tags: [read, labels, multi-step]
+  prompt: "{repo} has a label for high priority. What is the label called, and which open issue carries it? Give the issue number."
+  checks:
+    - answer_contains: "priority:high"
+    - answer_number: "{issue.crash_empty}"
+
+- id: gh-r15
+  tags: [read, search]
+  prompt: "Which issue in {repo} mentions an IndexError? Give its number."
+  checks:
+    - answer_number: "{issue.crash_empty}"
+
+- id: gh-r16
+  tags: [read, filter]
+  prompt: "List the open issues in {repo} labeled `enhancement`. Give their numbers."
+  checks:
+    - answer_numbers: ["{issue.dark_mode}", "{issue.export_csv}"]
+
+- id: gh-r17
+  tags: [read, release]
+  prompt: "What did release v1.1.0 of {repo} add, according to its release notes?"
+  checks:
+    - answer_contains: "due dates"
+
+- id: gh-r18
+  tags: [read, branches]
+  prompt: "Which branches exist in {repo} besides the default branch?"
+  checks:
+    - answer_contains: "feat/search"
+
+- id: gh-r19
+  tags: [read, files]
+  prompt: "According to the README of {repo}, what command runs the app?"
+  checks:
+    - answer_contains: "python -m todo"
+
+- id: gh-r20
+  tags: [read, multi-step, comments]
+  prompt: "Among the open issues labeled `bug` in {repo}, which one has comments, and how many does it have? Give the issue number and the count."
+  checks:
+    - answer_number: "{issue.unicode_titles}"
+    - answer_number: 2

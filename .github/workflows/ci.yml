@@ -44,12 +44,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: uv sync
-      - name: Dry run every implemented arm
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Install leanproxy-mcp
+        run: |
+          go install github.com/mmornati/leanproxy-mcp@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - run: uv sync --group dev
+      - name: Proxy and search arm tests
+        run: uv run pytest -q tests/test_dry_run.py
+      - name: Dry run every arm
         env:
           IFBENCH_GITHUB_MCP_COMMAND: ${{ github.workspace }}/.venv/bin/python ${{ github.workspace }}/tests/fake_mcp_server.py
-        run: uv run ifbench run --dry-run --display plain --out runs/dry-run.jsonl
+        run: |
+          uv run ifbench run --dry-run --display plain --out runs/dry-run.jsonl
+          uv run ifbench summary runs/dry-run.jsonl --out runs/dry-run-summary.md
+          cat runs/dry-run-summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: dry-run-records
-          path: runs/dry-run.jsonl
+          path: runs/

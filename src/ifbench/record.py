@@ -13,6 +13,7 @@ from typing import Any
 
 from inspect_ai.log import EvalLog, EvalSample, read_eval_log
 
+from .prices import cost_usd
 from .tools.shell import EXIT_MARKER
 
 SCHEMA_VERSION = 1
@@ -82,6 +83,8 @@ def _tool_failed(event: Any) -> bool:
 
 def sample_record(log: EvalLog, sample: EvalSample) -> RunRecord:
     meta = log.eval.metadata or {}
+    provider_cost = 0.0
+    has_provider_cost = False
     usage_total: dict[str, int] = {
         "input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "reasoning": 0, "total": 0,
     }  # fmt: skip
@@ -92,6 +95,9 @@ def sample_record(log: EvalLog, sample: EvalSample) -> RunRecord:
         usage_total["cache_write"] += usage.input_tokens_cache_write or 0
         usage_total["reasoning"] += usage.reasoning_tokens or 0
         usage_total["total"] += usage.total_tokens or 0
+        if usage.total_cost is not None:
+            provider_cost += usage.total_cost
+            has_provider_cost = True
 
     turns, model_time, tool_time = 0, 0.0, 0.0
     first_input: int | None = None
@@ -166,6 +172,15 @@ def sample_record(log: EvalLog, sample: EvalSample) -> RunRecord:
         model_time=round(model_time, 3),
         tool_time=round(tool_time, 3),
         time_to_first_tool=first_tool,
+        cost_usd=round(provider_cost, 6)
+        if has_provider_cost
+        else cost_usd(
+            log.eval.model,
+            usage_total["input"],
+            usage_total["output"],
+            usage_total["cache_read"],
+            usage_total["cache_write"],
+        ),
         error=sample.error.message if sample.error else None,
         limit=limit,
         calls=calls,

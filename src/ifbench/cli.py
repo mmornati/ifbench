@@ -12,16 +12,33 @@ from . import __version__
 DRY_RUN_MODEL = "mockllm/model"
 
 
-def dry_run_model(interface: str):
-    """A scripted mock model: one tool call, then submit, forever (no network needed)."""
+DRY_RUN_STEPS = {
+    "cli": [("shell", {"command": "echo dry-run"})],
+    "cli+skill": [("shell", {"command": "echo dry-run"})],
+    "mcp-full": [("whoami", {})],
+    "mcp-scoped": [("whoami", {})],
+    "mcp+search": [
+        ("search_tools", {"query": "authenticated user"}),
+        ("call_tool", {"name": "whoami"}),
+    ],
+    "mcp-proxy": [
+        ("search_tools", {"query": "authenticated user"}),
+        ("invoke_tool", {"server": "github", "tool": "whoami", "arguments": {}}),
+    ],
+}
+DRY_RUN_STEPS["mcp-proxy-raw"] = DRY_RUN_STEPS["mcp-proxy"]
+
+
+def dry_run_model(arm: str):
+    """A scripted mock model: the arm's tool calls, then submit, forever (no network)."""
     import itertools
 
     from inspect_ai.model import ModelOutput, ModelUsage, get_model
 
-    first = ("shell", {"command": "echo dry-run"}) if interface == "cli" else ("whoami", {})
+    script = [*DRY_RUN_STEPS[arm], ("submit", {"answer": "dry run answer 3"})]
 
     def outputs():
-        for step in itertools.cycle([first, ("submit", {"answer": "dry run answer 3"})]):
+        for step in itertools.cycle(script):
             out = ModelOutput.for_tool_call(DRY_RUN_MODEL, step[0], step[1])
             out.usage = ModelUsage(input_tokens=1000, output_tokens=50, total_tokens=1050)
             yield out
@@ -44,7 +61,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
     if not model:
         print("--model is required (or use --dry-run)", file=sys.stderr)
         return 2
-    message_limit = args.message_limit or (6 if args.dry_run else 60)
+    message_limit = args.message_limit or (12 if args.dry_run else 60)
     tasks = [
         github(
             arm=arm,
@@ -62,7 +79,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
             for t in tasks
             for log in inspect_eval(
                 t,
-                model=dry_run_model(t.metadata["interface"]),
+                model=dry_run_model(t.metadata["arm"]),
                 epochs=args.reps,
                 log_dir=args.log_dir,
                 max_samples=1,
@@ -86,6 +103,12 @@ def _cmd_run(args: argparse.Namespace) -> int:
     write_jsonl(records, out)
     ok = sum(1 for r in records if r.success)
     print(f"{len(records)} runs, {ok} passed. Records: {out}")
+    if args.summary:
+        from dataclasses import asdict
+
+        from .report.summary import render
+
+        print(render([asdict(r) for r in records]))
     return 0 if all(log.status == "success" for log in logs) else 1
 
 
@@ -97,6 +120,20 @@ def _cmd_export(args: argparse.Namespace) -> int:
     records = [r for f in files for r in log_records(f)]
     write_jsonl(records, Path(args.out))
     print(f"exported {len(records)} runs from {len(files)} logs to {args.out}")
+    return 0
+
+
+def _cmd_summary(args: argparse.Namespace) -> int:
+    from .record import read_jsonl
+    from .report.summary import render
+
+    records = [r for p in args.records for r in read_jsonl(Path(p))]
+    text = render(records, baseline=args.baseline)
+    if args.out:
+        Path(args.out).write_text(text)
+        print(f"wrote {args.out}")
+    else:
+        print(text)
     return 0
 
 
@@ -115,7 +152,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     run = sub.add_parser("run", help="run a pair's prompt suite across arms")
     run.add_argument("--pair", default="github")
-    run.add_argument("--arms", default="cli,cli+skill,mcp-full,mcp-scoped")
+    run.add_argument("--arms", default="all", help="comma separated, or 'all'")
     run.add_argument("--model", help="Inspect model id, e.g. anthropic/claude-sonnet-5-5")
     run.add_argument("--tasks", default="all", help="task ids or prefixes, comma separated")
     run.add_argument("--reps", type=int, default=1, help="repetitions per task (epochs)")
@@ -127,7 +164,14 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--log-dir", default="logs")
     run.add_argument("--out", help="JSONL output path")
     run.add_argument("--display", default="rich", choices=["rich", "plain", "none", "full"])
+    run.add_argument("--summary", action="store_true", help="print the Markdown summary")
     run.set_defaults(fn=_cmd_run)
+
+    summ = sub.add_parser("summary", help="Markdown summary of run records")
+    summ.add_argument("records", nargs="+", help="JSONL files")
+    summ.add_argument("--baseline", default="cli")
+    summ.add_argument("--out")
+    summ.set_defaults(fn=_cmd_summary)
 
     exp = sub.add_parser("export", help="convert Inspect logs to JSONL run records")
     exp.add_argument("logs", nargs="+")

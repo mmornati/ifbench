@@ -14,6 +14,20 @@ READ_ANSWERS = {
     "gh-r04": "PR #{pull.search_pr} from branch feat/search",
     "gh-r05": "click, rich and pydantic",
     "gh-r06": "2 comments; they mention macOS and Linux.",
+    "gh-r07": "7 issues in total.",
+    "gh-r08": "Typo in README install section; Remove deprecated --verbose flag",
+    "gh-r09": "#{issue.export_csv}",
+    "gh-r10": "Version 1.2.0",
+    "gh-r11": "2 releases: v1.1.0 and v1.2.0",
+    "gh-r12": "It adds src/todo/search.py.",
+    "gh-r13": "fix/<issue-number>",
+    "gh-r14": "The label is priority:high, on issue #{issue.crash_empty}.",
+    "gh-r15": "Issue #{issue.crash_empty}.",
+    "gh-r16": "#{issue.dark_mode} and #{issue.export_csv}",
+    "gh-r17": "It added due dates.",
+    "gh-r18": "feat/search",
+    "gh-r19": "python -m todo",
+    "gh-r20": "Issue #{issue.unicode_titles} has 2 comments.",
 }
 
 
@@ -35,6 +49,22 @@ async def solve_write(task_id, gh, st):
         await gh.put_file(r, "docs/notes/date-parse.md", "DD/MM parsed as MM/DD", branch, "notes")
         await gh.create_pull(
             r, branch, "main", "Fix date parsing", f"Refs #{i['date_parse']}", True
+        )
+    elif task_id == "gh-w05":
+        await gh.create_label(r, "wontfix", "ffffff")
+    elif task_id == "gh-w06":
+        await gh.update_issue(r, i["typo_readme"], state="open")
+    elif task_id == "gh-w07":
+        await gh.update_issue(r, i["export_csv"], labels=["enhancement"])
+    elif task_id == "gh-w08":
+        await gh.create_comment(r, i["unicode_titles"], "Which Python version do you use?")
+    elif task_id == "gh-w09":
+        readme = await gh.get_file(r, "README.md", "main")
+        await gh.put_file(r, "README.md", readme + "\n## License\nMIT\n", "main", "license")
+    elif task_id == "gh-w10":
+        body = f"Similar to #{i['crash_empty']}."
+        await gh.create_issue(
+            r, "Crash when exporting an empty list", body, ["bug", "priority:high"]
         )
     else:
         raise AssertionError(f"no reference solution for {task_id}")
