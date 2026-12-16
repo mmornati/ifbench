@@ -62,6 +62,8 @@ class RunRecord:
     drift_calls: int = 0
     transcript: str | None = None
     reported_cost_usd: float | None = None
+    thinking: list[str] = field(default_factory=list)
+    quality: dict[str, Any] | None = None
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False)
@@ -76,6 +78,34 @@ def result_text(result: Any) -> str:
     if isinstance(result, list):
         return "\n".join(getattr(part, "text", None) or str(part) for part in result)
     return str(result)
+
+
+THINKING_CHARS = 4000  # per block
+THINKING_BLOCKS = 20
+
+
+def clip_thinking(blocks: list[str]) -> list[str]:
+    """Keep thinking text bounded in the JSONL; full text stays in the logs."""
+    kept = [b[:THINKING_CHARS] for b in blocks if b and b.strip()]
+    return kept[:THINKING_BLOCKS]
+
+
+def _reasoning_text(event: Any) -> list[str]:
+    message = getattr(getattr(event, "output", None), "message", None)
+    content = getattr(message, "content", None)
+    if not isinstance(content, list):
+        return []
+    out = []
+    for part in content:
+        if getattr(part, "type", None) == "reasoning":
+            # redacted reasoning is encrypted: keep only its readable summary
+            if getattr(part, "redacted", False):
+                text = getattr(part, "summary", None)
+            else:
+                text = getattr(part, "reasoning", None) or getattr(part, "summary", None)
+            if text:
+                out.append(text)
+    return out
 
 
 def _tool_failed(event: Any) -> bool:
@@ -106,11 +136,13 @@ def sample_record(log: EvalLog, sample: EvalSample) -> RunRecord:
     first_input: int | None = None
     first_tool: float | None = None
     calls: list[dict[str, Any]] = []
+    thinking: list[str] = []
     tool_errors = tool_chars = 0
     start = sample.events[0].timestamp if sample.events else None
     for event in sample.events:
         if event.event == "model":
             turns += 1
+            thinking.extend(_reasoning_text(event))
             model_time += event.working_time or 0.0
             if first_input is None and event.output and event.output.usage:
                 u = event.output.usage
@@ -187,6 +219,7 @@ def sample_record(log: EvalLog, sample: EvalSample) -> RunRecord:
         error=sample.error.message if sample.error else None,
         limit=limit,
         calls=calls,
+        thinking=clip_thinking(thinking),
     )
 
 

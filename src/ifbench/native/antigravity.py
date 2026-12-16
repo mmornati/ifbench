@@ -95,6 +95,7 @@ class Antigravity(NativeHarness):
                             shell_command=params.get("CommandLine") or params.get("command")
                             if name in SHELL_TOOLS
                             else None,
+                            mcp="/" in name,
                         )
                     )
             elif kind == "result":

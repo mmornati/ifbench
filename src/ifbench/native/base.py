@@ -110,6 +110,7 @@ class ParsedCall:
     error: str | None = None
     result_chars: int = 0
     shell_command: str | None = None
+    mcp: bool = False
 
 
 @dataclass

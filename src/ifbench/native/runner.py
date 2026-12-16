@@ -12,7 +12,7 @@ from pathlib import Path
 from ..pairs import github as gh_pair
 from ..pairs.github.checks import run_checks
 from ..prices import cost_usd
-from ..record import SCHEMA_VERSION, RunRecord
+from ..record import SCHEMA_VERSION, RunRecord, clip_thinking
 from .antigravity import Antigravity
 from .base import NATIVE_ARMS, ArmContext, NativeHarness, ParsedRun, drift_calls
 from .claude_code import ClaudeCode
@@ -136,6 +136,7 @@ async def run_one(
         error=proc_error or parsed.error,
         calls=calls,
         drift_calls=drift_calls(ctx.interface, parsed.calls),
+        thinking=clip_thinking(parsed.thinking),
         transcript=str(transcript),
     )
 

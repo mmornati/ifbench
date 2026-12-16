@@ -123,6 +123,7 @@ class Codex(NativeHarness):
                             failed=bool(error) or item.get("status") == "failed",
                             error=text_of(error) if error else None,
                             result_chars=len(result),
+                            mcp=True,
                         )
                     )
         run.answer = messages[-1] if messages else ""
