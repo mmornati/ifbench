@@ -4,7 +4,7 @@ Benchmark how LLM agents perform when they reach a service through an **MCP serv
 
 Existing comparisons each cover one service, a handful of tasks and one setup, and they disagree. ifbench varies the setup on purpose (arm × model × harness) and makes it easy to add new MCP/CLI pairs.
 
-> Status: early development (milestone M0). No benchmark results are published yet.
+> Status: early development (milestone M1). No benchmark results are published yet.
 
 ## How it works
 
@@ -13,10 +13,7 @@ task suite (YAML)  ──►  fixture repo seeded in a sandbox account
         │
         ▼
  for each arm ──► the same agent loop (Inspect AI ReAct) with ONE interface:
-        │           cli        : a shell tool with `gh` and an allowlist
-        │           cli+skill  : same, plus a SKILL.md of recipes
-        │           mcp-full   : github-mcp-server, default toolsets
-        │           mcp-scoped : github-mcp-server, only the toolsets the suite needs
+        │           (see the arms table below)
         ▼
  deterministic checks read the repository state back through the API
         ▼
@@ -24,6 +21,36 @@ task suite (YAML)  ──►  fixture repo seeded in a sandbox account
 ```
 
 Only the arm's own process gets the GitHub token, so an agent cannot quietly switch interfaces.
+
+## Arms
+
+| Arm | What the agent gets |
+| --- | --- |
+| `cli` | One `shell` tool (allowlisted: `gh`, `git`, `jq`, coreutils) |
+| `cli+skill` | Same, plus a short SKILL.md of `gh` recipes in the system prompt |
+| `mcp-full` | github-mcp-server with `default,labels` toolsets (about 50 tools) |
+| `mcp-scoped` | github-mcp-server with only the 16 tools the suite needs |
+| `mcp+search` | The `mcp-full` tools deferred behind `search_tools` + `call_tool` (BM25), the same for every model |
+| `mcp-proxy` | The `mcp-full` server behind [leanproxy-mcp](https://github.com/mmornati/leanproxy-mcp) in router mode, response governor on |
+| `mcp-proxy-raw` | Same proxy with the response governor off, to separate schema savings from result trimming |
+
+`mcp+search` is a provider-neutral version of tool search, so the comparison does not depend on which vendor's tool search a model supports. leanproxy-mcp runs with a private temporary HOME, so your own proxy state never leaks into a run; point `IFBENCH_LEANPROXY_COMMAND` at the binary if it is not on `PATH`.
+
+## Models
+
+Any [Inspect AI provider](https://inspect.aisi.org.uk/providers.html) works. Set the provider's key and pass its model id:
+
+| Provider | Key | Example `--model` |
+| --- | --- | --- |
+| Anthropic | `ANTHROPIC_API_KEY` | `anthropic/claude-sonnet-5-5` |
+| OpenAI | `OPENAI_API_KEY` | `openai/gpt-6.1-terra` |
+| Google (Gemini API) | `GOOGLE_API_KEY` | `google/gemini-3.5-flash` |
+| OpenRouter (incl. open-weight models) | `OPENROUTER_API_KEY` | `openrouter/<vendor>/<model>` |
+| Local (Ollama, vLLM) | – | `ollama/qwen3.6:27b` |
+
+Install the provider SDK you need: `uv sync --extra anthropic` (or `openai`, `google`).
+
+Cost comes from `src/ifbench/prices.yaml`, a dated price table with a source per model; when a provider reports its own cost (OpenRouter), that value is used instead. Models missing from the table get no cost. Override the table with `IFBENCH_PRICES=path.yaml`.
 
 ## Quick start
 
@@ -49,10 +76,15 @@ Commands:
 | Command | What it does |
 | --- | --- |
 | `ifbench run` | Run a pair's suite across arms; writes Inspect logs to `logs/` and run records to `runs/*.jsonl` |
+| `ifbench summary runs/*.jsonl [--out results.md]` | Markdown summary: one table per model, one row per arm |
 | `ifbench export LOGS... --out runs.jsonl` | Convert existing Inspect logs to run records |
 | `ifbench tasks` | List the tasks |
 
 Inspect's log viewer works on the same logs: `uv run inspect view --log-dir logs`.
+
+## Summary report
+
+`ifbench summary` prints one table per (pair, model): success rate with a Wilson 95% interval, median input tokens with a bootstrap interval, the first request's input tokens (the arm's fixed context cost), output tokens, median cost and cost per successful run, turns, tool calls, the share of tool calls that failed, wall time, and the per-task median token ratio against the `cli` arm. A per-task pass matrix sits under each table.
 
 ## Run record
 
@@ -64,8 +96,8 @@ Tasks live in `src/ifbench/pairs/github/tasks/{read,write}.yaml`. Prompts never 
 
 ## Roadmap
 
-- **M0** (this): skeleton, GitHub pair, 4 arms, 10 tasks, CI with a mock dry run
-- **M1**: tool-search and leanproxy-mcp arms, 30 tasks, cost table, Markdown summary
+- **M0** (done): skeleton, GitHub pair, 4 arms, 10 tasks, CI with a mock dry run
+- **M1** (this): tool-search and leanproxy-mcp arms, 30 tasks, cost table, Markdown summary
 - **M2**: subscription track: Claude Code, Codex CLI and Antigravity CLI headless runners
 - **M3**: reasoning-quality scoring: invented flags/tools, schema errors, retries, judge labels
 - **M4**: HTML report with side-by-side transcripts, v0.1

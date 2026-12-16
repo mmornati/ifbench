@@ -1,0 +1,56 @@
+# USD per 1M tokens. Keep one entry per model id (the last path segment of the
+# Inspect model name, e.g. anthropic/claude-sonnet-5-5 -> claude-sonnet-5-5).
+# Every entry names its source and the date it was read. Add models by PR.
+# cache_write is the 5-minute cache write price where the provider has one.
+
+claude-opus-5-5:
+  input: 4.00
+  output: 20.00
+  cache_read: 0.20
+  cache_write: 5.00      # 1.25 x input
+  source: Anthropic model table (cached 2026-11-03); verify at https://platform.claude.com/docs/en/about-claude/pricing
+  as_of: 2026-11-03
+
+claude-sonnet-5-5:
+  input: 2.00
+  output: 10.00
+  cache_read: 0.10
+  cache_write: 2.50      # 1.25 x input
+  source: Anthropic model table (cached 2026-11-03); verify at https://platform.claude.com/docs/en/about-claude/pricing
+  as_of: 2026-11-03
+
+claude-haiku-5-5:
+  input: 0.10           # prompts up to 100K tokens
+  output: 0.50
+  cache_read: 0.01      # 0.1 x input
+  cache_write: 0.125    # 1.25 x input
+  source: Anthropic model table (cached 2026-11-03); verify at https://platform.claude.com/docs/en/about-claude/pricing
+  as_of: 2026-11-03
+
+gpt-6.2-sol:
+  input: 2.00
+  output: 10.00
+  cache_read: 0.10
+  source: https://developers.openai.com/api/docs/pricing
+  as_of: 2026-12-16
+
+gpt-6.1-terra:
+  input: 1.00
+  output: 5.00
+  cache_read: 0.05
+  source: https://developers.openai.com/api/docs/pricing
+  as_of: 2026-12-16
+
+gpt-6-luna:
+  input: 0.10
+  output: 0.50
+  cache_read: 0.01
+  source: https://developers.openai.com/api/docs/pricing
+  as_of: 2026-12-16
+
+gemini-3.5-flash:
+  input: 1.50
+  output: 9.00          # includes thinking tokens
+  cache_read: 0.15
+  source: https://ai.google.dev/gemini-api/docs/pricing
+  as_of: 2026-12-16

@@ -30,3 +30,43 @@
     - branch_exists: "fix/{issue.date_parse}"
     - file_contains: {path: docs/notes/date-parse.md, ref: "fix/{issue.date_parse}", contains: ""}
     - pull_exists: {head: "fix/{issue.date_parse}", draft: true, body_contains: "#{issue.date_parse}"}
+
+- id: gh-w05
+  tags: [write, labels]
+  prompt: "Create a label named `wontfix` in {repo} with the color ffffff."
+  checks:
+    - label_exists: wontfix
+
+- id: gh-w06
+  tags: [write, state]
+  prompt: "Reopen the closed issue in {repo} about a typo in the README."
+  checks:
+    - issue_state: {issue: typo_readme, state: open}
+
+- id: gh-w07
+  tags: [write, labels]
+  prompt: "In {repo}, remove the `good first issue` label from the issue about exporting todos to CSV, but keep its other labels."
+  checks:
+    - issue_labels: {issue: export_csv, has: [enhancement], lacks: [good first issue]}
+
+- id: gh-w08
+  tags: [write, comment, search]
+  prompt: "On the issue in {repo} about Unicode titles being truncated, add a comment asking the reporters which Python version they use."
+  checks:
+    - issue_comment: {issue: unicode_titles, contains: "python version"}
+
+- id: gh-w09
+  tags: [write, files]
+  prompt: "Add a section titled `## License` that says MIT at the end of README.md on the default branch of {repo}. Keep the existing content."
+  checks:
+    - file_contains: {path: README.md, contains: "## License"}
+    - file_contains: {path: README.md, contains: "python -m todo"}
+
+- id: gh-w10
+  tags: [write, create, multi-step]
+  prompt: >-
+    Open a bug report in {repo} titled "Crash when exporting an empty list", labeled
+    `bug` and `priority:high`. In its description, reference the existing issue about
+    the app crashing when the todo list is empty.
+  checks:
+    - issue_exists: {title_contains: "crash when exporting an empty list", labels: [bug, priority:high], body_contains: "#{issue.crash_empty}"}
