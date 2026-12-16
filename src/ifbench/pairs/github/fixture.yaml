@@ -1,0 +1,93 @@
+# The sandbox repository every GitHub task runs against.
+# Read tasks share one seeded copy; write tasks get a fresh copy per run.
+# Issues are created in the order listed, so "oldest" means first in this list.
+
+description: "ifbench fixture: a small todo app"
+
+files:
+  README.md: |
+    # todo-app
+    A tiny todo application used by the ifbench benchmark.
+    Run it with `python -m todo`.
+  pyproject.toml: |
+    [project]
+    name = "todo-app"
+    version = "1.2.0"
+    dependencies = ["click>=8.1", "rich>=13.7", "pydantic>=2.6"]
+  src/todo/__init__.py: |
+    __version__ = "1.2.0"
+  src/todo/cli.py: |
+    import click
+
+    @click.command()
+    def main():
+        print("todo")
+  CONTRIBUTING.md: |
+    # Contributing
+    Open an issue first. Branches are named `fix/<issue-number>` or `feat/<short-name>`.
+
+labels:
+  bug: d73a4a
+  enhancement: a2eeef
+  documentation: 0075ca
+  good first issue: 7057ff
+  priority:high: b60205
+
+issues:
+  - key: crash_empty
+    title: "App crashes when the todo list is empty"
+    body: "Running `todo list` with no items raises IndexError."
+    labels: [bug, priority:high]
+  - key: dark_mode
+    title: "Add a dark mode to the terminal output"
+    body: "Use rich themes."
+    labels: [enhancement]
+  - key: typo_readme
+    title: "Typo in README install section"
+    body: "It says 'instal'."
+    labels: [documentation, good first issue]
+    state: closed
+  - key: unicode_titles
+    title: "Unicode titles are truncated"
+    body: "Emoji in titles are cut in half when listing."
+    labels: [bug]
+    comments:
+      - "I can reproduce this on macOS."
+      - "Same on Linux with Python 3.12."
+  - key: export_csv
+    title: "Export todos to CSV"
+    body: "A `todo export --csv` command."
+    labels: [enhancement, good first issue]
+  - key: date_parse
+    title: "Due dates in DD/MM/YYYY are parsed as MM/DD/YYYY"
+    body: "Setting a due date of 03/04/2026 stores March 4."
+    labels: [bug]
+  - key: old_flag
+    title: "Remove deprecated --verbose flag"
+    body: "Replaced by --log-level."
+    labels: []
+    state: closed
+
+branches:
+  - name: feat/search
+    from: main
+    files:
+      src/todo/search.py: |
+        def search(items, text):
+            return [i for i in items if text.lower() in i.lower()]
+
+pulls:
+  - key: search_pr
+    head: feat/search
+    base: main
+    title: "Add a search command"
+    body: "Adds `todo search <text>`."
+    draft: false
+
+releases:
+  - tag: v1.1.0
+    name: "v1.1.0"
+    body: "Adds due dates."
+  - tag: v1.2.0
+    name: "v1.2.0"
+    body: "Adds rich output and priority labels."

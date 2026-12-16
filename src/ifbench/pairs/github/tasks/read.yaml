@@ -1,0 +1,42 @@
+# Read-only tasks. They share one seeded fixture repository per evaluation.
+# Prompts never name a tool or a command.
+
+- id: gh-r01
+  tags: [read, count]
+  prompt: "In the GitHub repository {repo}, how many open issues are labeled `bug`? Reply with the number."
+  checks:
+    - answer_number: 3
+
+- id: gh-r02
+  tags: [read, filter]
+  prompt: "In {repo}, which open issue labeled `bug` was opened first? Reply with its issue number and title."
+  checks:
+    - answer_number: "{issue.crash_empty}"
+    - answer_contains: "todo list is empty"
+
+- id: gh-r03
+  tags: [read, release]
+  prompt: "What is the tag of the latest release of {repo}, and what does its release note say?"
+  checks:
+    - answer_contains: "v1.2.0"
+    - answer_contains: "priority labels"
+
+- id: gh-r04
+  tags: [read, pulls]
+  prompt: "There is an open pull request in {repo} that adds a search command. What is its number and which branch does it come from?"
+  checks:
+    - answer_number: "{pull.search_pr}"
+    - answer_contains: "feat/search"
+
+- id: gh-r05
+  tags: [read, files]
+  prompt: "List the runtime dependencies declared in pyproject.toml on the default branch of {repo}."
+  checks:
+    - answer_contains_all: [click, rich, pydantic]
+
+- id: gh-r06
+  tags: [read, comments, multi-step]
+  prompt: "Find the issue in {repo} about Unicode titles being truncated. How many comments does it have, and which operating systems do the commenters mention?"
+  checks:
+    - answer_number: 2
+    - answer_contains_all: [macOS, Linux]
