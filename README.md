@@ -50,17 +50,34 @@ No Claude Code? Use `--cli codex`, `--cli antigravity`, or any API model with `i
 
 ## First results
 
-Postgres pair (`psql` vs Postgres MCP Pro), 26 tasks × 5 arms on Claude Code with Claude Fable 5.2, 130 runs, all passed. Median per task, relative to `cli`:
+Claude Code on a subscription, Claude Fable 5.2, one repetition per task: indicative, not significant. Per-task median tokens relative to `cli`, median API-equivalent cost per run.
 
-| Arm | Tokens vs `cli` | Median cost / run | Failed tool calls |
+### GitHub: `gh` vs github-mcp-server (20 read tasks, 120 runs)
+
+| Arm | Passed | Tokens vs `cli` | Cost / run |
 | --- | ---: | ---: | ---: |
-| `cli` | 1.00x | $0.099 | 5% |
-| `cli+skill` | 1.07x | $0.109 | 16% |
-| `mcp-full` | 1.12x | $0.114 | 0% |
-| `mcp-proxy-passthrough` | 1.19x | $0.123 | 0% |
-| `mcp-proxy` (router) | 2.37x | $0.267 | 0% |
+| `cli` | 19/20 | 1.00x | $0.058 |
+| `cli+skill` | 20/20 | 1.05x | $0.062 |
+| `mcp-scoped` (16 tools) | 20/20 | 2.50x | $0.065 |
+| `mcp-proxy` (leanproxy router) | 20/20 | 2.61x | $0.176 |
+| `mcp-full` (about 50 tools) | 20/20 | 4.90x | $0.073 |
+| `mcp-proxy-passthrough` | 20/20 | 4.91x | $0.068 |
 
-On a small, well-designed MCP server the CLI is a little cheaper, MCP makes cleaner calls, and a routing proxy costs more than it saves. One repetition per task: indicative, not significant. [Explore every run →](https://mmornati.github.io/ifbench/bench/)
+The full MCP server sends almost five times the tokens of `gh`, but prompt caching keeps the bill only about 25% higher. The one `cli` failure is the harness, not the model: Claude Code's permission mode refused both of its `gh api` calls.
+
+### Postgres: `psql` vs Postgres MCP Pro (26 tasks, 130 runs)
+
+| Arm | Passed | Tokens vs `cli` | Cost / run | Failed tool calls |
+| --- | ---: | ---: | ---: | ---: |
+| `cli` | 26/26 | 1.00x | $0.099 | 5% |
+| `cli+skill` | 26/26 | 1.07x | $0.109 | 16% |
+| `mcp-full` | 26/26 | 1.12x | $0.114 | 0% |
+| `mcp-proxy-passthrough` | 26/26 | 1.19x | $0.123 | 0% |
+| `mcp-proxy` (router) | 26/26 | 2.37x | $0.267 | 0% |
+
+With only nine small tools, MCP costs about the same as the CLI and makes cleaner calls.
+
+**Across both pairs:** the CLI is the leanest, the gap grows with the size of the MCP tool list, and a routing proxy (search, then invoke) adds round trips that cost more than the schemas it saves. [Explore every run →](https://mmornati.github.io/ifbench/bench/)
 
 ## Pairs
 
