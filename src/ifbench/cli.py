@@ -1,4 +1,4 @@
-"""Command line entry point: `ifbench run`, `ifbench export`, `ifbench tasks`."""
+"""Command line entry point: `ifbench run`, `native`, `summary`, `quality`, `export`, `tasks`."""
 
 from __future__ import annotations
 
@@ -168,6 +168,30 @@ def _cmd_summary(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_quality(args: argparse.Namespace) -> int:
+    import asyncio
+    import json
+
+    from .pairs.github import load_tasks
+    from .quality import analyze_records
+    from .record import read_jsonl
+
+    records = [r for p in args.records for r in read_jsonl(Path(p))]
+    analyze_records(records)
+    if args.judge:
+        from .quality.judge import judge_records
+
+        prompts = {t["id"]: t["prompt"] for t in load_tasks("all")}
+        n = asyncio.run(judge_records(records, prompts, args.judge, only_failed=not args.all_runs))
+        print(f"judged {n} runs with {args.judge}", file=sys.stderr)
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
+    static = sum(r["quality"]["static_errors"] for r in records)
+    print(f"wrote {out}: {len(records)} runs, {static} static reasoning errors")
+    return 0
+
+
 def _cmd_tasks(args: argparse.Namespace) -> int:
     from .pairs.github import load_tasks
 
@@ -217,6 +241,15 @@ def build_parser() -> argparse.ArgumentParser:
     summ.add_argument("--baseline", default="cli")
     summ.add_argument("--out")
     summ.set_defaults(fn=_cmd_summary)
+
+    qual = sub.add_parser(
+        "quality", help="reasoning-quality analysis of run records (optional LLM judge)"
+    )
+    qual.add_argument("records", nargs="+", help="JSONL files")
+    qual.add_argument("--out", required=True, help="JSONL with a quality field per run")
+    qual.add_argument("--judge", help="Inspect model id for the judge, e.g. openai/gpt-6-luna")
+    qual.add_argument("--all-runs", action="store_true", help="judge passing runs too")
+    qual.set_defaults(fn=_cmd_quality)
 
     exp = sub.add_parser("export", help="convert Inspect logs to JSONL run records")
     exp.add_argument("logs", nargs="+")

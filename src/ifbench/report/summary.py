@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 import random
 import statistics
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from typing import Any
 
@@ -114,6 +114,9 @@ def render(records: list[Record], baseline: str = BASELINE) -> str:
     for r in records:
         groups[(r["pair"], r["model"], r.get("track", "api"))][r["arm"]].append(r)
 
+    from ..quality import analyze_records
+
+    analyze_records(records)
     lines = ["# ifbench results", ""]
     lines.append(
         f"{len(records)} runs. Medians with 95% bootstrap intervals; success with Wilson "
@@ -147,7 +150,7 @@ def render(records: list[Record], baseline: str = BASELINE) -> str:
         ]
         if notes:
             lines += ["", "Incomplete runs: " + "; ".join(notes) + "."]
-        lines += ["", _task_matrix(arms)]
+        lines += ["", _quality_table(arms, baseline), "", _task_matrix(arms)]
     return "\n".join(lines) + "\n"
 
 
@@ -168,4 +171,67 @@ def _task_matrix(arms: dict[str, list[Record]]) -> str:
             cells.append(f"{sum(1 for r in rs if r['success'])}/{len(rs)}" if rs else "–")
         out.append(f"| {task} | " + " | ".join(cells) + " |")
     out += ["", "</details>"]
+    return "\n".join(out)
+
+
+INVENTED = ("invented_command", "invented_flag", "invented_json_field", "invented_tool")
+SCHEMA = ("unknown_param", "missing_param", "schema_error")
+
+
+def quality_stats(records: list[Record]) -> dict[str, Any]:
+    calls = sum(r["tool_calls"] for r in records) or 0
+    counts: Counter[str] = Counter()
+    labels: Counter[str] = Counter()
+    retries = redundant = silent = recovered = with_failure = drift = 0
+    for r in records:
+        q = r.get("quality") or {}
+        counts.update(q.get("counts", {}))
+        retries += q.get("retries", 0)
+        redundant += q.get("redundant_calls", 0)
+        silent += q.get("silent_errors", 0)
+        recovered += bool(q.get("recovered"))
+        with_failure += any(c.get("failed") for c in r.get("calls") or [])
+        drift += r.get("drift_calls", 0)
+        labels.update((q.get("judge") or {}).get("labels", []))
+    invented = sum(counts[c] for c in INVENTED)
+    schema = sum(counts[c] for c in SCHEMA)
+
+    def per100(n: int) -> float:
+        return 100 * n / calls if calls else math.nan
+
+    return {
+        "invented": invented,
+        "invented_rate": per100(invented),
+        "schema": schema,
+        "schema_rate": per100(schema),
+        "silent": silent,
+        "runtime": {c: counts[c] for c in counts if c not in INVENTED + SCHEMA},
+        "retries": retries,
+        "redundant": redundant,
+        "recovered": (recovered, with_failure),
+        "drift": drift,
+        "labels": labels,
+    }
+
+
+def _quality_table(arms: dict[str, list[Record]], baseline: str) -> str:
+    out = [
+        "**Reasoning quality.** Invented = commands, flags, JSON fields or tools that do not "
+        "exist; schema = unknown, missing or ill-typed MCP parameters (both per 100 calls). "
+        "Silent = static errors the interface accepted without failing.",
+        "",
+        "| Arm | Invented /100 | Schema /100 | Silent | Runtime errors | Retries | "
+        "Repeated calls | Recovered | Drift | Judge labels |",
+        "|" + " --- |" * 10,
+    ]
+    for arm in sorted(arms, key=lambda a: (a != baseline, a)):
+        q = quality_stats(arms[arm])
+        runtime = ", ".join(f"{k} {v}" for k, v in sorted(q["runtime"].items())) or "0"
+        rec, failed = q["recovered"]
+        labels = ", ".join(f"{k} {v}" for k, v in q["labels"].most_common(3)) or "–"
+        out.append(
+            f"| `{arm}` | {q['invented']} ({_fmt(q['invented_rate'], 1)}) | "
+            f"{q['schema']} ({_fmt(q['schema_rate'], 1)}) | {q['silent']} | {runtime} | "
+            f"{q['retries']} | {q['redundant']} | {rec}/{failed} | {q['drift']} | {labels} |"
+        )
     return "\n".join(out)

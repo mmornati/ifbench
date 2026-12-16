@@ -91,6 +91,7 @@ class ClaudeCode(NativeHarness):
                             shell_command=args.get("command")
                             if block.get("name") == "Bash" and isinstance(args, dict)
                             else None,
+                            mcp=block.get("name", "").startswith("mcp__"),
                         )
                         pending[block.get("id", "")] = call
                         run.calls.append(call)

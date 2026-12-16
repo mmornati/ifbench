@@ -113,6 +113,36 @@ Caveats, read before publishing numbers:
 - The harnesses are tested against recorded-format fake streams (`tests/fake_cli.py`);
   if a CLI changes its JSON events, open an issue with a sample.
 
+## Reasoning quality
+
+Every summary includes a reasoning-quality table, and `ifbench quality` writes it into
+the records:
+
+```bash
+ifbench quality runs/*.jsonl --out runs/quality.jsonl                      # static checks
+ifbench quality runs/*.jsonl --out runs/quality.jsonl --judge openai/gpt-6-luna   # + judge on failed runs
+```
+
+- **Static checks** replay each recorded call against a snapshot of the real interface:
+  `gh` subcommands, flags and `--json` fields (`quality/data/gh_spec.json`, from
+  `scripts/gen_gh_spec.py`) and the MCP server's tool names and input schemas
+  (`pairs/github/mcp_tools.json`, from `scripts/snapshot_mcp_tools.py`). Categories:
+  `invented_command`, `invented_flag`, `invented_json_field`, `invented_tool`,
+  `unknown_param`, `missing_param`, `schema_error`. *Silent* errors are the ones the
+  interface accepted anyway (an MCP server ignoring an unknown parameter, for example).
+- **Runtime errors** that no static check explains are sorted into `usage`, `auth`,
+  `not_found`, `validation`, `rate_limit`, `timeout`, `other`.
+- **Behaviour**: retries after a failure, repeated identical calls, runs that recovered
+  from a failure, and drift (an MCP arm reaching GitHub through the shell).
+- **Thinking**: reasoning text is kept in the record when the model or CLI returns it
+  (clipped; full text stays in the logs). Antigravity returns token counts only.
+- **Judge** (optional): an LLM labels failed runs with a fixed set (`wrong_tool`,
+  `invented_capability`, `bad_arguments`, `misread_output`, `incomplete`,
+  `over_exploration`, `ignored_error`, `wrong_target`). It never sees the arm name.
+  Pick a judge from a different vendor than the model under test.
+
+Regenerate the snapshots when you bump `gh` or the MCP server, and commit them with the run.
+
 ## Summary report
 
 `ifbench summary` prints one table per (pair, model): success rate with a Wilson 95% interval, median input tokens with a bootstrap interval, the first request's input tokens (the arm's fixed context cost), output tokens, median cost and cost per successful run, turns, tool calls, the share of tool calls that failed, wall time, and the per-task median token ratio against the `cli` arm. A per-task pass matrix sits under each table.
@@ -129,8 +159,8 @@ Tasks live in `src/ifbench/pairs/github/tasks/{read,write}.yaml`. Prompts never 
 
 - **M0** (done): skeleton, GitHub pair, 4 arms, 10 tasks, CI with a mock dry run
 - **M1** (done): tool-search and leanproxy-mcp arms, 30 tasks, cost table, Markdown summary
-- **M2** (this): subscription track: Claude Code, Codex CLI and Antigravity CLI headless runners
-- **M3**: reasoning-quality scoring: invented flags/tools, schema errors, retries, judge labels
+- **M2** (done): subscription track: Claude Code, Codex CLI and Antigravity CLI headless runners
+- **M3** (this): reasoning-quality scoring: invented flags/tools, schema errors, retries, judge labels
 - **M4**: HTML report with side-by-side transcripts, v0.1
 
 ## License

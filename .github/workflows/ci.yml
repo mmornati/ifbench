@@ -60,7 +60,8 @@ jobs:
           IFBENCH_GITHUB_MCP_COMMAND: ${{ github.workspace }}/.venv/bin/python ${{ github.workspace }}/tests/fake_mcp_server.py
         run: |
           uv run ifbench run --dry-run --display plain --out runs/dry-run.jsonl
-          uv run ifbench summary runs/dry-run.jsonl --out runs/dry-run-summary.md
+          uv run ifbench quality runs/dry-run.jsonl --out runs/dry-run-quality.jsonl
+          uv run ifbench summary runs/dry-run-quality.jsonl --out runs/dry-run-summary.md
           cat runs/dry-run-summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
