@@ -29,10 +29,16 @@ Measurement
   (including `unknown_identifier`, `sql_syntax`), behaviour metrics, optional LLM judge
 - Markdown summary with Wilson and bootstrap intervals and a per-task matrix
 - GitHub fixture writes are paced and secondary rate limits waited out
+- Read-only pairs: `cli.allowed_subcommands` limits a CLI to read subcommands (API track and
+  Claude Code); the Garmin MCP server runs with its write tools disabled
 
 Results and website
-- First results: Postgres (130 runs) and GitHub (read and write tasks) on Claude Code with
-  Claude Fable 5.2, in `results/`
+- Results of 2026-12-17 on Claude Code (Claude Opus 5.5) with leanproxy-mcp 1.4, in
+  `results/`: Postgres 130/130, GitHub read 119/120, Playwright 75/75, Home Assistant 83/96
+  (two over-strict checks, fixed after the run); Garmin run privately (personal data)
+- Before/after control on Claude Fable 5.2 (`results/control/`): with compact search results
+  the leanproxy router now costs about the same as the server direct on GitHub ($0.072 vs
+  $0.073, was $0.176) and 1.15x on Postgres (was 2.3x)
 - `ifbench site`: landing page with live headline numbers, docs rendered from `docs/`,
   benchmark page with findings, six charts and side-by-side transcripts
 - Animated flow diagrams per arm (DynamicArchitectViewer), checked in CI
