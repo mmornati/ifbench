@@ -29,6 +29,7 @@ class Antigravity(NativeHarness):
     command_env = "IFBENCH_ANTIGRAVITY_COMMAND"
 
     def invocation(self, ctx: ArmContext) -> Invocation:
+        ctx.require_no_subcommand_limits("antigravity")
         server = ctx.mcp_server()
         if server is not None:
             config_dir = ctx.workdir / ".agents"

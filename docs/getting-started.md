@@ -48,6 +48,14 @@ eval "$(./scripts/start_homeassistant.sh)"     # a demo Home Assistant on :8123,
 
 The first start installs Home Assistant in `~/.cache/ifbench/homeassistant` (a few minutes). Never point `IFBENCH_HASS_URL` at your real home: write tasks change devices.
 
+### Garmin: gccli vs Garmin MCP (your own account, read-only)
+
+```bash
+./scripts/install_garmin.sh     # gccli, python-garminconnect, the Garmin MCP server
+uvx --python 3.12 --from git+https://github.com/Taxuspt/garmin_mcp@8358db9d56a519317652468096f88cf0877d0988 garmin-mcp-auth   # once
+gccli auth login you@example.com                                                      # once
+```
+
 ### GitHub: gh vs github-mcp-server
 
 ```bash
@@ -55,6 +63,8 @@ export IFBENCH_GITHUB_TOKEN="$(gh auth token)"   # or a sandbox account's token
 ```
 
 Write tasks create and delete private repositories named `ifbench-*`, so the token needs the `repo` and `delete_repo` scopes (`gh auth refresh -s delete_repo`). With a personal login, prefer a sandbox account or run read tasks only (`--tasks read`).
+
+Each write task seeds a fresh repository (about 27 writes). GitHub's secondary rate limits allow roughly 500 content-creating requests an hour, so ifbench spaces writes by `IFBENCH_GITHUB_WRITE_INTERVAL` seconds (default 1) and waits out a secondary limit instead of failing. A full write suite on six arms takes a few hours; for a quicker pass, run fewer arms or tasks.
 
 ### Then pick how you pay
 

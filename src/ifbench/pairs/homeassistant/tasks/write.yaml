@@ -6,7 +6,8 @@
     - state:
         light.living_room_rgbww_lights: "off"
         light.ceiling_lights: "off"
-    - unchanged_except: [light.living_room_rgbww_lights, light.ceiling_lights]
+    # The Decorative Lights switch is a fair reading of "lights": either way is right.
+    - unchanged_except: [light.living_room_rgbww_lights, light.ceiling_lights, switch.decorative_lights]
 
 - id: ha-w02
   tags: [climate]

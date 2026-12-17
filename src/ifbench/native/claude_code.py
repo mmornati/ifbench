@@ -43,7 +43,16 @@ class ClaudeCode(NativeHarness):
         server = ctx.mcp_server()
         if server is None:
             argv += ["--tools", "Bash"]
-            argv += ["--allowedTools", *[f"Bash({p}:*)" for p in ctx.allowed_programs()]]
+            limited = ctx.allowed_subcommands()
+            rules = [f"Bash({p}:*)" for p in ctx.allowed_programs() if p not in limited]
+            denied = []
+            for program, prefixes in limited.items():
+                rules += [f"Bash({program} {s}:*)" for s in prefixes if not s.startswith("!")]
+                rules += [f"Bash({program} --help)", f"Bash({program} help:*)"]
+                denied += [f"Bash({program} {s[1:]}:*)" for s in prefixes if s.startswith("!")]
+            argv += ["--allowedTools", *rules]
+            if denied:
+                argv += ["--disallowedTools", *denied]
         else:
             config = ctx.workdir / "mcp.json"
             config.write_text(

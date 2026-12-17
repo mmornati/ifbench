@@ -39,6 +39,7 @@ class Codex(NativeHarness):
         return Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
 
     def invocation(self, ctx: ArmContext) -> Invocation:
+        ctx.require_no_subcommand_limits("codex")
         home = ctx.workdir / ".codex-home"
         home.mkdir(exist_ok=True)
         auth = self.user_home() / "auth.json"

@@ -53,6 +53,25 @@ if [ ! -f "$DIR/password" ]; then
 fi
 
 if ! curl -s -o /dev/null "$URL/api/"; then
+  # Home Assistant 2026.12 moves the http: YAML into .storage/http as a "pending" trial
+  # and, with nobody to confirm it in the UI, restarts after 5 minutes to revert to the
+  # default config, which a plain `hass` process does not survive. Store the config as
+  # the confirmed ("stable") one instead.
+  mkdir -p "$CFG/.storage"
+  PORT=$PORT "$DIR/venv/bin/python" - "$CFG/.storage/http" <<'PY'
+import datetime, json, os, sys
+conf = {
+    "server_port": int(os.environ["PORT"]), "server_host": ["127.0.0.1"],
+    "cors_allowed_origins": ["https://cast.home-assistant.io"], "login_attempts_threshold": -1,
+    "ip_ban_enabled": True, "ssl_profile": "intermediate_v6", "use_x_frame_options": True,
+    "ssl_peer_certificate_remote": False,
+    "created_at": datetime.datetime.now(datetime.UTC).isoformat(), "error": None,
+    "error_message": None,
+}
+data = {"stable": conf, "pending": None, "yaml_migration_done": True}
+with open(sys.argv[1], "w") as f:
+    json.dump({"version": 3, "minor_version": 2, "key": "http", "data": data}, f, indent=2)
+PY
   echo "Starting Home Assistant on $URL ..." >&2
   nohup "$DIR/venv/bin/hass" -c "$CFG" > "$DIR/hass.log" 2>&1 &
   echo $! > "$DIR/hass.pid"

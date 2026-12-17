@@ -1,4 +1,6 @@
-# Read tasks. Expected values are rendered by Home Assistant's template engine at
+# Read tasks. List answers must name every expected entity; they may mention others
+# for context ("the Front Door is locked"), so lists are not checked for extras.
+# Expected values are rendered by Home Assistant's template engine at
 # scoring time, so they follow the instance rather than being hard-coded.
 - id: ha-r01
   tags: [count, filter]
@@ -18,8 +20,6 @@
   checks:
     - answer_names: >-
         {{ states.lock | selectattr('state', 'eq', 'unlocked') | map(attribute='name') | list | to_json }}
-    - answer_excludes: >-
-        {{ states.lock | selectattr('state', 'eq', 'locked') | map(attribute='name') | list | to_json }}
 
 - id: ha-r04
   tags: [attributes]
@@ -64,7 +64,6 @@
   checks:
     - answer_names: >-
         {{ states.cover | selectattr('state', 'eq', 'closed') | map(attribute='name') | list | to_json }}
-    - answer_excludes: '["Office Blind", "Living Room Window", "Bedroom Curtains"]'
 
 - id: ha-r10
   tags: [areas, attributes]

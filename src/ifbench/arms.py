@@ -99,7 +99,10 @@ def build_arm(
             else None
         )
         shell = make_shell(
-            env=render_env(cli.get("env"), credentials), allowed=cli_allowed(pair), home=home
+            env=render_env(cli.get("env"), credentials),
+            allowed=cli_allowed(pair),
+            home=home,
+            subcommands=cli.get("allowed_subcommands"),
         )
         return ArmSurface(arm, "cli", [shell], prompt, {"program": cli.get("program")})
 
@@ -132,10 +135,22 @@ def build_arm(
     raise ValueError(f"unknown arm {arm!r}; choose from {', '.join(ARMS)}")
 
 
-def leanproxy_config(pair: dict[str, Any], governor: bool, max_tokens: int = 4000) -> dict:
-    """leanproxy-mcp config with the pair's MCP server as the only upstream."""
+def leanproxy_config(
+    pair: dict[str, Any],
+    governor: bool,
+    max_tokens: int = 4000,
+    credentials: dict[str, str] | None = None,
+) -> dict:
+    """leanproxy-mcp config with the pair's MCP server as the only upstream.
+
+    With `credentials`, only the variables that are set are passed on: an optional
+    setting left empty is not referenced, since leanproxy-mcp refuses to start a
+    server whose env names an unset variable.
+    """
     command, args = mcp_command(pair)
     secrets = list((pair["mcp"].get("env") or {}).keys())
+    if credentials is not None:
+        secrets = [k for k in secrets if k in secret_env(pair, credentials)]
     # secrets stay out of the config file: leanproxy expands ${VAR} from its own env
     upstream_env = [f"{k}=${{{UPSTREAM_PREFIX}{k}}}" for k in secrets]
     selection = pair["mcp"].get("full_env") or {}
@@ -171,7 +186,8 @@ def leanproxy_command(
     home = tempfile.mkdtemp(prefix="ifbench-leanproxy-")
     config = os.path.join(home, "leanproxy_servers.yaml")
     with open(config, "w") as fh:
-        yaml.safe_dump(leanproxy_config(pair, governor), fh, sort_keys=False)
+        cfg = leanproxy_config(pair, governor, credentials=credentials)
+        yaml.safe_dump(cfg, fh, sort_keys=False)
     binary = shlex.split(os.environ.get(LEANPROXY_ENV, "leanproxy-mcp"))
     args = [*binary[1:], "server", "run", "--stdio", "--config", config, "--exposure", exposure]
     env = {"HOME": home, "XDG_CONFIG_HOME": home}

@@ -6,14 +6,19 @@ memory so the pipeline can be tested without network access or tokens.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import itertools
+import logging
+import os
+import time
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 import httpx
 
 API = "https://api.github.com"
+log = logging.getLogger(__name__)
 
 
 class GitHubAPI(Protocol):
@@ -57,12 +62,52 @@ class GitHubClient:
             },
             timeout=30,
         )
+        self._interval = float(os.environ.get("IFBENCH_GITHUB_WRITE_INTERVAL", "1"))
+        self._last_write = 0.0
+        self._write_lock = asyncio.Lock()
 
     async def aclose(self) -> None:
         await self._http.aclose()
 
+    async def _send(self, method: str, url: str, **kw: Any) -> httpx.Response:
+        """One request, paced and retried so seeding fixtures stays under GitHub's limits.
+
+        GitHub's secondary rate limits allow about 80 content-creating requests a
+        minute and 500 an hour, and ask for a pause between writes. Writes are spaced
+        by IFBENCH_GITHUB_WRITE_INTERVAL seconds (default 1), and a 403/429 secondary
+        limit is waited out (Retry-After, else growing pauses up to 15 minutes).
+        """
+        write = method != "GET"
+        for attempt in range(8):
+            if write:
+                async with self._write_lock:
+                    wait = self._last_write + self._interval - time.monotonic()
+                    if wait > 0:
+                        await asyncio.sleep(wait)
+                    self._last_write = time.monotonic()
+            r = await self._http.request(method, url, **kw)
+            limited = r.status_code == 429 or (
+                r.status_code == 403
+                and (
+                    "rate limit" in r.text.lower() or r.headers.get("x-ratelimit-remaining") == "0"
+                )
+            )
+            if not limited or attempt == 7:
+                return r
+            retry_after = r.headers.get("retry-after")
+            reset = r.headers.get("x-ratelimit-reset")
+            if retry_after and retry_after.isdigit():
+                pause = int(retry_after) + 1
+            elif r.headers.get("x-ratelimit-remaining") == "0" and reset and reset.isdigit():
+                pause = max(1, int(reset) - int(time.time()) + 1)
+            else:
+                pause = min(60 * 2**attempt, 900)
+            log.warning("GitHub rate limit on %s %s; waiting %ss", method, url, pause)
+            await asyncio.sleep(pause)
+        return r
+
     async def _req(self, method: str, url: str, **kw: Any) -> Any:
-        r = await self._http.request(method, url, **kw)
+        r = await self._send(method, url, **kw)
         if r.status_code == 404 and method == "GET":
             return None
         r.raise_for_status()
@@ -112,7 +157,7 @@ class GitHubClient:
         return base64.b64decode(data["content"]).decode(errors="replace")
 
     async def create_label(self, repo: str, name: str, color: str) -> None:
-        r = await self._http.post(f"/repos/{repo}/labels", json={"name": name, "color": color})
+        r = await self._send("POST", f"/repos/{repo}/labels", json={"name": name, "color": color})
         if r.status_code != 422:  # 422 = already exists
             r.raise_for_status()
 
