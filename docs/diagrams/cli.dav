@@ -1,0 +1,41 @@
+dav 1
+title "cli arm: a shell and the CLI the model already knows"
+
+node agent "Agent" [icon: bot, sub: "7k tokens of context"]
+
+group box "Arm sandbox" [color: orange] {
+  node shell "Shell tool" [icon: terminal, sub: "Allowlist: gh, jq, coreutils"]
+  node gh "gh CLI" [icon: terminal, sub: "GH_TOKEN only here"]
+}
+
+node api "GitHub API" [icon: cloud, sub: "Sandbox account"]
+
+agent <-> shell : "Bash"
+shell --> gh : "exec"
+gh <-> api : "HTTPS"
+
+step "One command does the job" {
+  desc "The model writes the command it learned in training. The context holds one tool, so the first request is small."
+  state agent [badge: "1 TOOL"]
+  animate agent --> shell : "gh issue list --label bug" [icon: terminal, desc: "One shell call, usually all a read task needs"] {
+    code bash "Command" ```
+      gh issue list --repo mmornati/ifbench-fx \
+        --label bug --state open --json number | jq length
+    ```
+  }
+  animate shell --> gh : "exec" [desc: "The allowlist refuses any other program"]
+  animate gh <-> api : "GET /issues" [icon: file, desc: "gh pages and filters the API for the model"]
+}
+
+step "A short answer comes back" {
+  desc "The output is what the command printed: a few hundred characters, not a schema."
+  state agent [badge: "", color: none]
+  animate shell --> agent : "7" [icon: file, color: green, desc: "162 characters of tool output at the median on the GitHub pair"]
+}
+
+step "When a call is refused" {
+  desc "Only the CLI arms had failed calls: a refused or mistyped command costs a retry. In task gh-r07, Claude Code's permission mode refused both gh api calls."
+  state shell [badge: "DENIED", color: red]
+  animate agent --> shell : "gh api graphql …" [color: red, desc: "A command outside the arm's allowlist pattern"]
+  animate shell --> agent : "Permission denied" [color: red, desc: "The model retried, then gave up without a number"]
+}

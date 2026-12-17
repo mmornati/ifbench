@@ -199,3 +199,9 @@ footer.foot { border-top: 1px solid var(--line); padding: 28px 0 40px; color: va
 .band { background: linear-gradient(90deg, rgba(101,115,255,.18), rgba(61,214,198,.12));
   border: 1px solid var(--line); border-radius: 20px; padding: 36px; text-align: center; }
 .band h2 { font-size: 30px; margin: 0 0 8px; letter-spacing: -0.02em; }
+
+/* Flow diagrams (animated SVG, DynamicArchitectViewer) */
+.diagram { margin: 18px 0 22px; background: #131722; border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 8px; overflow: hidden; }
+.diagram img, .doc img { display: block; width: 100%; height: auto; border-radius: 10px; }
+.doc p > img { background: #131722; border: 1px solid var(--line); padding: 8px; margin: 18px 0; }

@@ -37,6 +37,12 @@ uv run ifbench report runs/*.jsonl --out site && open site/index.html
 
 No Claude Code? Use `--cli codex`, `--cli antigravity`, or any API model with `ifbench run --model ...`.
 
+## How it works
+
+![How ifbench runs one task on every arm: seed the fixture, run the agent once per arm, check the state, record and publish](docs/diagrams/pipeline.svg)
+
+Every arm gets the same prompt and model; only the interface changes. [The arms, step by step →](docs/arms.md#how-each-arm-reaches-the-service)
+
 ## What you get
 
 | | |
@@ -77,7 +83,7 @@ The full MCP server sends almost five times the tokens of `gh`, but prompt cachi
 
 With only nine small tools, MCP costs about the same as the CLI and makes cleaner calls.
 
-**Across both pairs:** the CLI is the leanest, the gap grows with the size of the MCP tool list, and a routing proxy (search, then invoke) adds round trips that cost more than the schemas it saves. [Explore every run →](https://mmornati.github.io/ifbench/bench/)
+**Across both pairs:** the CLI is the leanest, the gap grows with the size of the MCP tool list, and a routing proxy (search, then invoke) adds round trips that cost more than the schemas it saves ([why](docs/arms.md#why-the-router-costs-more-than-the-server-direct)). [Explore every run →](https://mmornati.github.io/ifbench/bench/)
 
 ## Pairs
 

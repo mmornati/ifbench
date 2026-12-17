@@ -212,7 +212,20 @@ ifbench varies the setup on purpose and records everything.</p>
 <section class="block"><div class="wrap">
 <h2 class="title">How a benchmark runs</h2>
 <p class="section-sub">Same prompt, same model, one interface at a time.</p>
+<figure class="diagram"><img src="docs/diagrams/pipeline.svg" loading="lazy"
+alt="Animated flow: the task suite seeds a fixture, the agent runs once per arm, checks read
+the state back, and each run becomes a JSON record that feeds the report."></figure>
 <div class="steps">{steps}</div></div></section>
+<section class="block"><div class="wrap">
+<h2 class="title">Fewer tools is not always cheaper</h2>
+<p class="section-sub">A routing proxy starts with a tiny context, then pays for it: the
+model has to search for its tool, and the search answers with full schemas that are new
+text on every run. Watch both leanproxy-mcp modes play out.</p>
+<figure class="diagram"><img src="docs/diagrams/proxy.svg" loading="lazy"
+alt="Animated flow comparing leanproxy-mcp passthrough, one direct call, with router mode:
+search_tools, a large schema result, then invoke_tool."></figure>
+<p><a href="docs/arms.html#how-each-arm-reaches-the-service">Every arm, step by step →</a></p>
+</div></section>
 <section class="block"><div class="wrap"><div class="band">
 <h2>Bring your own MCP server</h2>
 <p class="muted">Kubernetes, Playwright, Jira, Terraform: a new pair is one folder.
@@ -223,14 +236,55 @@ Add a pair</a><a class="btn" href="docs/">Read the docs</a></div></div></div></s
     return _page("ifbench: MCP vs CLI benchmark for LLM agents", body, "", "home")
 
 
+# Diagrams --------------------------------------------------------------------------
+
+# The exported SVGs follow the viewer's light or dark preference. On the site they are
+# shown on a dark page, so the copies are pinned to dark and use the site's surfaces.
+_DARK = (
+    ("color-scheme: light dark", "color-scheme: dark"),
+    ("--dav-bg:light-dark(#f8f7f2,#191b1e)", "--dav-bg:#131722"),
+    ("--dav-panel:light-dark(#f0efe8,#212429)", "--dav-panel:#1a1f2d"),
+    ("--dav-node-bg:light-dark(#fffefa,#212429)", "--dav-node-bg:#1a1f2d"),
+)
+
+
+def copy_diagrams(docs_dir: Path, out: Path) -> list[Path]:
+    src = Path(docs_dir) / "diagrams"
+    written = []
+    if not src.is_dir():
+        return written
+    dest = out / "docs" / "diagrams"
+    dest.mkdir(parents=True, exist_ok=True)
+    for svg in sorted(src.glob("*.svg")):
+        text = svg.read_text(encoding="utf-8")
+        for old, new in _DARK:
+            text = text.replace(old, new)
+        (dest / svg.name).write_text(text, encoding="utf-8")
+        written.append(dest / svg.name)
+    return written
+
+
 # Docs ------------------------------------------------------------------------------
 
 _MD = MarkdownIt("commonmark", {"html": False}).enable("table")
 _LINK = re.compile(r'href="(?!https?:|#)([^"#]+)\.md(#[^"]*)?"')
 
 
+_HEADING = re.compile(r"<h([23])>(.*?)</h\1>")
+
+
+def _anchor(html_text: str) -> str:
+    """GitHub-style heading anchor, so links work on GitHub and on the site alike."""
+    text = re.sub(r"<[^>]+>", "", html_text).lower()
+    text = re.sub(r"[^\w\- ]", "", text)
+    return text.strip().replace(" ", "-")
+
+
 def render_doc(markdown: str) -> str:
     html = _MD.render(markdown)
+    html = _HEADING.sub(
+        lambda m: f'<h{m.group(1)} id="{_anchor(m.group(2))}">{m.group(2)}</h{m.group(1)}>', html
+    )
     return _LINK.sub(lambda m: f'href="{m.group(1)}.html{m.group(2) or ""}"', html)
 
 
@@ -280,6 +334,7 @@ def build_site(
     index.write_text(landing(records, baseline, demo), encoding="utf-8")
     written.append(index)
     (out / "docs").mkdir(exist_ok=True)
+    written += copy_diagrams(Path(docs_dir), out)
     for name, html in docs_pages(Path(docs_dir)).items():
         page = out / "docs" / f"{name}.html"
         page.write_text(html, encoding="utf-8")

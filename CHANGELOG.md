@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Flow diagrams: animated SVGs per arm and for the pipeline (DynamicArchitectViewer, sources in `docs/diagrams/*.dav`, checked in CI), on the site and in the docs; a section explaining why the leanproxy router costs more than the server direct.
+- Report: two more charts, context before the first call and tokens written to the prompt cache.
 - Website: `ifbench site` builds the GitHub Pages site (landing page with live headline numbers, docs rendered from `docs/*.md`, benchmark page); the Pages workflow now runs on docs and report changes too.
 - Report redesign: headline findings, bar charts per metric colored by interface family (CLI, MCP, MCP via proxy) with tooltips, full tables folded under the charts.
 - README rewritten and split into guides under `docs/`.

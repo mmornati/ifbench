@@ -21,6 +21,11 @@ jobs:
       - run: uv sync --group dev
       - run: uv run ruff check src tests
       - run: uv run ruff format --check src tests
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Diagrams match their sources
+        run: ./scripts/export_diagrams.sh --check
 
   test:
     runs-on: ubuntu-latest
