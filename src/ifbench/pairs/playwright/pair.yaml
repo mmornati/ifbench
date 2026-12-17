@@ -1,0 +1,45 @@
+# Playwright pair: Playwright MCP (@playwright/mcp) vs playwright-cli (@playwright/cli),
+# both from Microsoft, driving a headless Chromium against a local web shop.
+name: playwright
+description: Playwright MCP vs playwright-cli on a local web shop
+
+# The browser is shared within an arm, so samples of one arm run one at a time.
+max_samples: 1
+
+mcp:
+  # npm install -g @playwright/mcp@0.0.87
+  # npx @playwright/mcp install-browser chrome-for-testing
+  command: playwright-mcp
+  args: [--headless, --isolated, --browser, chromium, --image-responses, omit]
+  # IFBENCH_CHROME_PATH (optional) points both arms at an already installed Chromium.
+  env: {PLAYWRIGHT_BROWSERS_PATH: "{browsers}", PLAYWRIGHT_MCP_EXECUTABLE_PATH: "{chrome}"}
+  # mcp-scoped: the tools a form-filling, reading agent needs (filtered on the client).
+  scoped_tools:
+    - browser_navigate
+    - browser_snapshot
+    - browser_click
+    - browser_type
+    - browser_fill_form
+    - browser_select_option
+    - browser_hover
+    - browser_handle_dialog
+    - browser_tabs
+    - browser_wait_for
+
+cli:
+  env:
+    PLAYWRIGHT_CLI_SESSION: "{session}"
+    PLAYWRIGHT_BROWSERS_PATH: "{browsers}"
+  program: playwright-cli
+  allowed: [playwright-cli]
+  # playwright-cli keeps its browser in a daemon found through HOME and writes
+  # snapshots to files in the working directory, so both must persist between calls.
+  persistent_home: true
+  intro: >-
+    The browser automation CLI `playwright-cli` is installed (headless Chromium). Run
+    `playwright-cli --help` to see its commands. The browser stays open between commands.
+
+skill: skill.md
+
+# Shell calls that drive the browser directly; counted as drift in MCP arms.
+drift: '(^|[\s;|&(])(playwright-cli|playwright|npx)\s'

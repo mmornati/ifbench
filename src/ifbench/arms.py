@@ -93,7 +93,14 @@ def build_arm(
         prompt = f"{BASE_PROMPT}\n\n{cli.get('intro', '')}".strip()
         if arm == "cli+skill":
             prompt += "\n\n" + (pair_dir / pair["skill"]).read_text()
-        shell = make_shell(env=render_env(cli.get("env"), credentials), allowed=cli_allowed(pair))
+        home = (
+            tempfile.mkdtemp(prefix=f"ifbench-{pair['name']}-")
+            if cli.get("persistent_home")
+            else None
+        )
+        shell = make_shell(
+            env=render_env(cli.get("env"), credentials), allowed=cli_allowed(pair), home=home
+        )
         return ArmSurface(arm, "cli", [shell], prompt, {"program": cli.get("program")})
 
     if arm in ("mcp-full", "mcp-scoped"):

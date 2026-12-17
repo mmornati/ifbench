@@ -75,8 +75,13 @@ def make_shell(
     allowed: frozenset[str] = DEFAULT_ALLOWED,
     timeout: int = 60,
     max_output: int = 30_000,
+    home: str | None = None,
 ) -> Tool:
-    """Build the shell tool for an arm. `env` holds the only credentials it can see."""
+    """Build the shell tool for an arm. `env` holds the only credentials it can see.
+
+    Each call runs in a fresh temporary HOME, unless `home` is given: then every call
+    shares it (for CLIs that keep state between calls, like a browser daemon).
+    """
 
     base_env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
@@ -100,13 +105,14 @@ def make_shell(
                 Combined stdout and stderr. A non-zero exit is reported at the end.
             """
             check_allowed(command, allowed)
-            with tempfile.TemporaryDirectory(prefix="ifbench-") as home:
+            with tempfile.TemporaryDirectory(prefix="ifbench-") as scratch:
+                workdir = home or scratch
                 proc = await asyncio.create_subprocess_exec(
                     "bash",
                     "-c",
                     command,
-                    cwd=home,
-                    env={**base_env, "HOME": home, **(env or {})},
+                    cwd=workdir,
+                    env={**base_env, "HOME": workdir, **(env or {})},
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.STDOUT,
                 )

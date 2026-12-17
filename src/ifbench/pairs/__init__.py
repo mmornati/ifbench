@@ -6,7 +6,7 @@ from importlib import import_module
 
 from .base import CheckResult, Pair, PairEnv, load_tasks, render_env
 
-PAIR_NAMES = ("github", "postgres")
+PAIR_NAMES = ("github", "postgres", "playwright")
 
 
 def get_pair(name: str) -> Pair:

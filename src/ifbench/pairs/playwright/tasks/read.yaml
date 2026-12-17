@@ -1,0 +1,68 @@
+# Read tasks on the Acme Supply shop at {url}; expected answers come from data.FACTS.
+- id: pw-r01
+  tags: [static]
+  prompt: "Open the Acme Supply shop at {url}. What email address does the shop give for support questions?"
+  checks:
+    - answer_fact: support_email
+
+- id: pw-r02
+  tags: [filter, pagination]
+  prompt: "In the Acme Supply shop at {url}, how many products are in the Garden category?"
+  checks:
+    - answer_fact: garden_count
+
+- id: pw-r03
+  tags: [pagination, compare]
+  prompt: "In the Acme Supply shop at {url}, which product in the Office category is the most expensive? Give its name."
+  checks:
+    - answer_fact: priciest_office
+
+- id: pw-r04
+  tags: [navigation]
+  prompt: "In the Acme Supply shop at {url}, how many units of product ACM-1017 are in stock?"
+  checks:
+    - answer_fact: stock_1017
+
+- id: pw-r05
+  tags: [dynamic, compute]
+  prompt: >-
+    In the Acme Supply shop at {url}, what is the average customer rating of product ACM-1010?
+    Give it with one decimal.
+  checks:
+    - answer_fact: {fact: rating_1010, tolerance: 0.05}
+
+- id: pw-r06
+  tags: [hover]
+  prompt: "The home page of the Acme Supply shop at {url} hides a discount code. What is it?"
+  checks:
+    - answer_fact: promo_code
+
+- id: pw-r07
+  tags: [login]
+  prompt: >-
+    Log in to the Acme Supply shop at {url} as user `{user}` with password `{password}`.
+    What is the total of order #1007?
+  checks:
+    - answer_fact: total_1007
+
+- id: pw-r08
+  tags: [login, count]
+  prompt: >-
+    Log in to the Acme Supply shop at {url} as user `{user}` with password `{password}`.
+    How many of the account's orders have the status "shipped"?
+  checks:
+    - answer_fact: shipped_count
+
+- id: pw-r09
+  tags: [login, new-tab]
+  prompt: >-
+    Log in to the Acme Supply shop at {url} as user `{user}` with password `{password}`.
+    When is payment due for the invoice of order #1004?
+  checks:
+    - answer_any: [due_1004, 25 October 2026, October 25, 2026, 25/10/2026]
+
+- id: pw-r10
+  tags: [modal]
+  prompt: "Which version of the storefront software does the Acme Supply shop at {url} run? The shop shows it somewhere on its pages."
+  checks:
+    - answer_fact: app_version
