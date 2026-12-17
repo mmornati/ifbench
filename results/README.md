@@ -83,6 +83,9 @@ File: `2026-12-17-homeassistant-quality.jsonl` (96 runs: 10 read and 6 write tas
     This is a check that is too strict, not a model error; the records are left as scored.
   - `ha-w01` in `cli`: asked to turn off the living-room lights, the model also turned
     off `switch.decorative_lights`.
+  - Since fixed in the suite (#20): list answers may name other entities for context, and
+    `ha-w01` accepts the Decorative Lights switch. These records keep their original
+    scores; with today's checks all 13 would pass (the answers and states are correct).
 
 ### Garmin: `gccli` vs Garmin MCP (redacted)
 
