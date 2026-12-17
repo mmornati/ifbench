@@ -21,7 +21,14 @@ mkdir -p "$CFG"
 if [ ! -x "$DIR/venv/bin/hass" ]; then
   echo "Installing Home Assistant $VERSION in $DIR/venv ..." >&2
   uv venv -q --python 3.14 "$DIR/venv" >&2
-  uv pip install -q --python "$DIR/venv/bin/python" "homeassistant==$VERSION" numpy >&2
+  # Plus the requirements the demo integration and its dependencies would otherwise
+  # install on first start (racing the demo setup on slow machines).
+  uv pip install -q --python "$DIR/venv/bin/python" "homeassistant==$VERSION" \
+    numpy==2.3.2 PyTurboJPEG==1.8.3 mutagen==1.48.1 pyspeex-noise==1.0.2 pymicro-vad==1.0.1 \
+    hassil==3.13.1 home-assistant-intents==2026.12.1 gazetteer-matcher==1.1.0 \
+    unicode-rbnf==2.5.2 infrared-protocols==10.9.0 rf-protocols==4.3.0 aiohasupervisor==0.11.0 \
+    async-timeout==4.0.3 ha-ffmpeg==3.2.2 home-assistant-frontend==20261125.5 pyqrcode==1.2.1 \
+    pyotp==2.10.0 >&2
 fi
 
 cat > "$CFG/configuration.yaml" <<YAML
@@ -56,12 +63,17 @@ for _ in $(seq 1 180); do
   sleep 1
 done
 [ "$code" = 401 ] || { echo "Home Assistant did not start; see $DIR/hass.log" >&2; exit 1; }
-# The demo integration sets up its entities a little after the API comes up.
-sleep 5
 
 if [ ! -s "$DIR/token" ]; then
   (umask 077; uv run --project "$HERE/.." python "$HERE/ha_token.py" "$URL" "$USER_NAME" \
     "$(cat "$DIR/password")" > "$DIR/token")
 fi
+# The demo integration sets up its entities a little after the API comes up.
+for _ in $(seq 1 120); do
+  code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $(cat "$DIR/token")" \
+    "$URL/api/states/light.living_room_rgbww_lights" || true)
+  [ "$code" = 200 ] && break
+  sleep 1
+done
 echo "export IFBENCH_HASS_URL=$URL"
 echo "export IFBENCH_HASS_TOKEN=\"\$(cat '$DIR/token')\""

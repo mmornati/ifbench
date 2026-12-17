@@ -3,6 +3,7 @@ WebSocket API for the area registry (REST has no endpoint for areas)."""
 
 from __future__ import annotations
 
+import asyncio
 import time
 from typing import Any
 
@@ -197,10 +198,15 @@ class HomeAssistant:
             )
             have.update({a["name"]: a["area_id"] for a in created})
         wanted = [(e, have[n]) for n, entities in AREAS.items() for e in entities]
-        entries = await self._ws(
-            [{"type": "config/entity_registry/get", "entity_id": e} for e, _ in wanted],
-            strict=False,
-        )
+        # A freshly started instance registers the demo entities a little later.
+        for _ in range(120):
+            entries = await self._ws(
+                [{"type": "config/entity_registry/get", "entity_id": e} for e, _ in wanted],
+                strict=False,
+            )
+            if not any("error" in entry for entry in entries):
+                break
+            await asyncio.sleep(1)
         commands: list[dict[str, Any]] = []
         for (entity_id, area), entry in zip(wanted, entries, strict=True):
             if "error" in entry:
