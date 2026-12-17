@@ -1,7 +1,7 @@
 dav 1
 title "cli arm: a shell and the CLI the model already knows"
 
-node agent "Agent" [icon: bot, sub: "7k tokens of context"]
+node agent "Agent" [icon: bot, sub: "6k tokens of context"]
 
 group box "Arm sandbox" [color: orange] {
   node shell "Shell tool" [icon: terminal, sub: "Allowlist: gh, jq, coreutils"]

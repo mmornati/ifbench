@@ -95,7 +95,11 @@ FEATURES = (
 )  # fmt: skip
 
 STEPS = (
-    ("Pick a pair", "GitHub (gh vs github-mcp-server) or Postgres (psql vs Postgres MCP Pro)."),
+    (
+        "Pick a pair",
+        "GitHub, Postgres, Playwright, Home Assistant or Garmin: an MCP server "
+        "and the CLI that does the same job.",
+    ),
     ("Run the arms", "CLI, CLI with a skill, MCP direct, scoped, search, or behind leanproxy-mcp."),
     ("Check the state", "Deterministic checks read the answer, the repo or the table back."),
     ("Publish", "Commit the JSONL and the site rebuilds: charts, tables, transcripts."),

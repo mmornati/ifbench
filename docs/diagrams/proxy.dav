@@ -20,19 +20,19 @@ router <-> server : "MCP"
 server <-> api : "HTTPS"
 
 step "Passthrough: same tools, new names" {
-  desc "Passthrough lists every upstream tool as github__list_issues. The context is the same as mcp-full (26k tokens) and so is the cost: $0.068 a run."
+  desc "Passthrough lists every upstream tool as github__list_issues. The context is the same as mcp-full (24k tokens) and so is the cost: $0.033 a run."
   focus agent, pass, server, api
-  state agent [badge: "26K TOKENS", color: blue]
+  state agent [badge: "24K TOKENS", color: blue]
   animate agent --> pass : "github__list_issues" [icon: api, desc: "One call, as with the server direct"]
   animate pass <-> server : "list_issues" [desc: "Forwarded unchanged"]
   animate server <-> api : "GET /issues" [icon: file, desc: "The upstream server calls the API, as in every MCP arm"]
-  animate pass --> agent : "JSON result" [icon: file, color: green, desc: "About 480 characters"]
+  animate pass --> agent : "JSON result" [icon: file, color: green, desc: "About 460 characters"]
 }
 
 step "Router: a small start" {
-  desc "The router hides the upstream tools behind three meta tools, so the first request is only 6k tokens."
+  desc "The router hides the upstream tools behind three meta tools, so the first request is only 5k tokens."
   focus agent, router, index
-  state agent [badge: "6K TOKENS", color: green]
+  state agent [badge: "5K TOKENS", color: green]
   animate agent --> router : "search_tools" [icon: search, desc: "The model must first find the tool it needs"] {
     code json "Call" ```
       { "query": "list issues in repository
@@ -42,18 +42,18 @@ step "Router: a small start" {
   animate router <-> index : "BM25 top matches" [icon: search, desc: "The proxy ranks upstream tools against the query"]
 }
 
-step "Router: the search result is huge" {
-  desc "search_tools answers with the full schemas of every match: about 18k characters per search. That text is new on every run, so it is written to the cache at 1.25x the input price, 50x a cache read."
+step "Router: a compact search result" {
+  desc "Since leanproxy-mcp 1.4, search_tools answers with names and one-line descriptions: about 1k characters per search, against 18k when it sent full schemas. That text is new on every run, so it is written to the cache at 25x the price of a cache read: keeping it small is what makes the router cheap."
   focus agent, router
-  state router [badge: "18K CHARS", color: red]
-  animate router --> agent : "Matching schemas" [icon: file, color: red, desc: "Several full schemas per search, and sometimes a second search"]
+  state router [badge: "1K CHARS", color: green]
+  animate router --> agent : "Matching tools" [icon: file, color: green, desc: "Names and one-line descriptions of the best matches"]
 }
 
 step "Router: then the real call" {
-  desc "A second round trip runs the tool. Median 3 turns instead of 2, 16k tokens written to the cache instead of 5k: $0.176 a run, 2.6x passthrough."
+  desc "A second round trip runs the tool. Median 3 turns instead of 2, but a quarter of the tokens: $0.031 a run, against $0.033 for passthrough."
   focus agent, router, server, api
   state router [badge: "", color: none]
-  state agent [badge: "$0.176 / RUN", color: red]
+  state agent [badge: "$0.031 / RUN", color: green]
   animate agent --> router : "invoke_tool" [icon: api, desc: "Server, tool name and arguments in one envelope"] {
     code json "Call" ```
       { "server": "github", "tool": "list_issues",
