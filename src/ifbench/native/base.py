@@ -113,6 +113,19 @@ class ArmContext:
     def allowed_programs(self) -> list[str]:
         return sorted(cli_allowed(self.pair))
 
+    def allowed_subcommands(self) -> dict[str, list[str]]:
+        """Programs limited to some subcommands (a read-only pair), by program."""
+        return self.pair["cli"].get("allowed_subcommands") or {}
+
+    def require_no_subcommand_limits(self, harness: str) -> None:
+        """For harnesses that cannot limit subcommands: refuse rather than run unguarded."""
+        if self.interface == "cli" and self.allowed_subcommands():
+            raise ValueError(
+                f"pair {self.pair['name']!r} limits {', '.join(self.allowed_subcommands())} to "
+                f"read-only subcommands, which {harness} cannot enforce; use claude-code or the "
+                "API track"
+            )
+
     def secret_names(self) -> tuple[str, ...]:
         """Credential variables of this pair, stripped from the inherited environment."""
         names = set(self.pair["cli"].get("env") or {}) | set(self.pair["mcp"].get("env") or {})

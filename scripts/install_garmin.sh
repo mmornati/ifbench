@@ -22,6 +22,6 @@ uvx --python 3.12 --from "$GARMIN_MCP" garmin-mcp --help >/dev/null 2>&1 || true
 
 cat <<'MSG'
 Now sign in once to each interface (the tasks only read your data):
-  uvx --python 3.12 --from git+https://github.com/Taxuspt/garmin_mcp garmin-mcp-auth   # tokens in ~/.garminconnect
+  uvx --python 3.12 --from git+https://github.com/Taxuspt/garmin_mcp@8358db9d56a519317652468096f88cf0877d0988 garmin-mcp-auth   # tokens in ~/.garminconnect
   gccli auth login you@example.com                                                      # tokens in your keychain
 MSG
