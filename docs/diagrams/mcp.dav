@@ -9,8 +9,8 @@ agent <-> server : "MCP"
 server <-> api : "HTTPS"
 
 step "The tool list rides along" {
-  desc "Every request carries the schemas of every tool the server exposes. mcp-full starts at 26k tokens, mcp-scoped (16 tools) at 14k, cli at 7k."
-  state agent [badge: "26K TOKENS", color: blue]
+  desc "Every request carries the schemas of every tool the server exposes. mcp-full starts at 25k tokens, mcp-scoped (16 tools) at 13k, cli at 6k."
+  state agent [badge: "25K TOKENS", color: blue]
   animate server --> agent : "tools/list" [icon: file, desc: "About 50 tool schemas with their parameters"] {
     code json "One of 50 schemas" ```
       { "name": "list_issues",
@@ -35,6 +35,6 @@ step "One typed call" {
 }
 
 step "Why the bill stays low" {
-  desc "The schemas never change, so they are read from the prompt cache: 47k cached tokens cost $0.009. mcp-full costs $0.073 a run against $0.058 for cli."
+  desc "The schemas never change, so they are read from the prompt cache: 46k cached tokens cost $0.009. mcp-full costs $0.034 a run against $0.023 for cli."
   state agent [badge: "CACHED", color: green]
 }
