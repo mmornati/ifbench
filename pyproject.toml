@@ -18,6 +18,7 @@ dependencies = [
 anthropic = ["anthropic"]
 openai = ["openai"]
 google = ["google-genai"]
+garmin = ["garminconnect>=0.3.22; python_version >= '3.12'"]
 
 [project.scripts]
 ifbench = "ifbench.cli:main"

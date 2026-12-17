@@ -48,6 +48,14 @@ eval "$(./scripts/start_homeassistant.sh)"     # a demo Home Assistant on :8123,
 
 The first start installs Home Assistant in `~/.cache/ifbench/homeassistant` (a few minutes). Never point `IFBENCH_HASS_URL` at your real home: write tasks change devices.
 
+### Garmin: gccli vs Garmin MCP (your own account, read-only)
+
+```bash
+./scripts/install_garmin.sh     # gccli, python-garminconnect, the Garmin MCP server
+uvx --python 3.12 --from git+https://github.com/Taxuspt/garmin_mcp garmin-mcp-auth   # once
+gccli auth login you@example.com                                                      # once
+```
+
 ### GitHub: gh vs github-mcp-server
 
 ```bash
