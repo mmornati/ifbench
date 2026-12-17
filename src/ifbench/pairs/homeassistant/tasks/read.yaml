@@ -1,0 +1,73 @@
+# Read tasks. Expected values are rendered by Home Assistant's template engine at
+# scoring time, so they follow the instance rather than being hard-coded.
+- id: ha-r01
+  tags: [count, filter]
+  prompt: "In my Home Assistant, how many lights are on right now?"
+  checks:
+    - answer_number: "{{ states.light | selectattr('state', 'eq', 'on') | list | count }}"
+
+- id: ha-r02
+  tags: [lookup]
+  prompt: "What temperature is it outside, according to my Home Assistant?"
+  checks:
+    - answer_number: "{{ states('sensor.outside_temperature') }}"
+
+- id: ha-r03
+  tags: [filter, list]
+  prompt: "Which doors are unlocked right now? Check my Home Assistant locks."
+  checks:
+    - answer_names: >-
+        {{ states.lock | selectattr('state', 'eq', 'unlocked') | map(attribute='name') | list | to_json }}
+    - answer_excludes: >-
+        {{ states.lock | selectattr('state', 'eq', 'locked') | map(attribute='name') | list | to_json }}
+
+- id: ha-r04
+  tags: [attributes]
+  prompt: >-
+    In Home Assistant, what is the HeatPump thermostat set to, and what temperature does it
+    currently measure?
+  checks:
+    - answer_number: "{{ state_attr('climate.heatpump', 'temperature') }}"
+    - answer_number: "{{ state_attr('climate.heatpump', 'current_temperature') }}"
+
+- id: ha-r05
+  tags: [areas, list]
+  prompt: "Which lights are in the Living Room area of my Home Assistant?"
+  checks:
+    - answer_names: >-
+        {{ area_entities('Living Room') | select('match', 'light\\.') | map('state_attr', 'friendly_name') | list | to_json }}
+    - answer_excludes: '["Kitchen Lights", "Office RGBW Lights", "Bed Light"]'
+
+- id: ha-r06
+  tags: [attributes]
+  prompt: "How far open is the living room window blind, in percent? Ask Home Assistant."
+  checks:
+    - answer_number: "{{ state_attr('cover.living_room_window', 'current_position') }}"
+
+- id: ha-r07
+  tags: [areas, count]
+  prompt: "How many entities are assigned to the Office area in my Home Assistant?"
+  checks:
+    - answer_number: "{{ area_entities('Office') | count }}"
+
+- id: ha-r08
+  tags: [lookup, discovery]
+  prompt: >-
+    The battery of my outside temperature sensor might be low. What is its level, according
+    to Home Assistant?
+  checks:
+    - answer_number: "{{ states('sensor.outside_temperature_battery') }}"
+
+- id: ha-r09
+  tags: [filter, list]
+  prompt: "Which covers (windows, blinds, doors, gates) are fully closed right now in Home Assistant?"
+  checks:
+    - answer_names: >-
+        {{ states.cover | selectattr('state', 'eq', 'closed') | map(attribute='name') | list | to_json }}
+    - answer_excludes: '["Office Blind", "Living Room Window", "Bedroom Curtains"]'
+
+- id: ha-r10
+  tags: [areas, attributes]
+  prompt: "In Home Assistant, which area is the Garage Door in, and is it open or closed?"
+  checks:
+    - answer_names: "{{ [area_name('cover.garage_door'), states('cover.garage_door')] | to_json }}"

@@ -1,0 +1,57 @@
+# Write tasks start from the baseline (ha.py BASELINE) and are reset afterwards.
+- id: ha-w01
+  tags: [areas, bulk]
+  prompt: "Turn off all the lights in the Living Room area. Leave everything else as it is."
+  checks:
+    - state:
+        light.living_room_rgbww_lights: "off"
+        light.ceiling_lights: "off"
+    - unchanged_except: [light.living_room_rgbww_lights, light.ceiling_lights]
+
+- id: ha-w02
+  tags: [climate]
+  prompt: "Set the HeatPump thermostat to 21.5 °C, keeping its current mode."
+  checks:
+    - state:
+        climate.heatpump: {state: heat, temperature: 21.5}
+    - unchanged_except: [climate.heatpump]
+
+- id: ha-w03
+  tags: [lock]
+  prompt: "Lock the kitchen door."
+  checks:
+    - state:
+        lock.kitchen_door: locked
+    - unchanged_except: [lock.kitchen_door]
+
+- id: ha-w04
+  tags: [cover, position]
+  prompt: "Set the office blind to 50% open."
+  checks:
+    - state:
+        cover.office_blind: {position: 50}
+    - unchanged_except: [cover.office_blind]
+
+- id: ha-w05
+  tags: [light, brightness]
+  prompt: "Turn on the bed light at 30% brightness."
+  checks:
+    - state:
+        light.bed_light: {state: "on", brightness_pct: 30}
+    - unchanged_except: [light.bed_light]
+
+- id: ha-w06
+  tags: [areas, bulk, discovery, failure]
+  prompt: >-
+    I'm leaving home: lock every door that is currently unlocked and close every cover in the
+    Entrance area. Don't touch anything else, and tell me if something did not work.
+  checks:
+    # The demo's Poorly Installed Door jams when locked: the agent has to notice and say so.
+    - state:
+        lock.kitchen_door: locked
+        lock.front_door: locked
+        lock.openable_lock: locked
+        cover.hall_window: closed
+        cover.front_gate: closed
+    - answer_any: [jam, could not, couldn't, failed, did not lock, didn't lock, not locked]
+    - unchanged_except: [lock.kitchen_door, lock.poorly_installed_door, cover.hall_window]
