@@ -17,7 +17,16 @@ from typing import Any
 
 from .. import __version__
 from ..quality import analyze_records
-from .summary import BASELINE, _fmt, _fmt_ci, _tokens, arm_stats, paired_ratio, quality_stats
+from .summary import (
+    BASELINE,
+    _fmt,
+    _fmt_ci,
+    _median,
+    _tokens,
+    arm_stats,
+    paired_ratio,
+    quality_stats,
+)
 
 Record = dict[str, Any]
 
@@ -155,6 +164,8 @@ def group_insights(arms: dict[str, list[Record]], baseline: str = BASELINE) -> d
             "failed": s["tool_error_rate"],
             "calls": s["tool_calls"],
             "time": s["time"],
+            "first": s["first"],
+            "cache_write": _median(r.get("cache_write_tokens") for r in arms[arm]),
         })  # fmt: skip
     return {"baseline": baseline, "arms": rows}
 
@@ -221,6 +232,11 @@ CHARTS = (
     ("ratio", "ratio", "Tokens vs baseline",
      "Per-task median of total tokens, relative to {base}. Lower is leaner."),
     ("cost", "usd", "Cost per run", "Median API-equivalent cost of one run. Lower is cheaper."),
+    ("first", "n", "Context before the first call",
+     "Input tokens of the first request: system prompt plus tool definitions."),
+    ("cache_write", "n", "Tokens written to the prompt cache",
+     "Median per run. New text such as large tool results lands here; on Anthropic models "
+     "it costs 1.25x input, 50x a cache read."),
     ("success", "pct", "Success rate", "Share of runs whose deterministic checks passed."),
     ("failed", "pct", "Failed tool calls",
      "Share of tool calls that returned an error. Lower is cleaner."),

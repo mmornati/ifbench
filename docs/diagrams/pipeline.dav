@@ -1,0 +1,68 @@
+dav 1
+title "How ifbench runs one task on every arm"
+
+node suite "Task suite" [icon: file, sub: "tasks/read.yaml, write.yaml"]
+node fixture "Fixture" [icon: database, sub: "Seeded repo or schema"]
+
+group arms "One interface per arm" [color: blue] {
+  node cli "cli arm" [icon: terminal, sub: "Shell + gh / psql"]
+  node mcp "mcp arms" [icon: api, sub: "MCP server, direct"]
+  node proxy "proxy arms" [icon: router, sub: "MCP behind leanproxy-mcp"]
+}
+
+node agent "Agent" [icon: bot, sub: "Inspect AI or Claude Code"]
+node checks "Checks" [icon: logic, sub: "Deterministic, no LLM"]
+node record "Run record" [icon: sheet, sub: "One JSON line per run"]
+node site "Report" [icon: browser, sub: "Charts + transcripts"]
+
+suite --> fixture : "Seeds"
+suite --> agent : "Same prompt"
+agent --> cli : "or"
+agent --> mcp : "or"
+agent --> proxy : "or"
+cli --> checks : "State"
+mcp --> checks : "State"
+proxy --> checks : "State"
+checks --> record : "pass / fail"
+record --> site : "ifbench site"
+fixture ..> checks : "Read back"
+
+step "Prepare the task" {
+  desc "Each task gets its fixture: a seeded GitHub repository or a private Postgres schema. Write tasks get a fresh one, cleaned up afterwards."
+  focus suite, fixture
+  state fixture [badge: "SEEDED", color: green]
+  animate suite --> fixture : "Seed shop schema" [icon: database, desc: "Deterministic data: the same answers on every run"]
+}
+
+step "Run the agent once per arm" {
+  desc "The same prompt and model run once per arm. Only the arm's own process gets the credential, so the agent cannot switch interfaces."
+  focus suite, agent, cli, mcp, proxy
+  animate suite --> agent : "How many open bugs?" [icon: chat, desc: "Prompts never name a tool or a command"]
+  animate agent --> cli : "gh issue list" [icon: terminal, desc: "The cli arm only has a shell restricted to the pair's CLI"]
+  animate agent --> mcp : "list_issues" [icon: api, parallel: true, desc: "The mcp arms only have the MCP server"]
+  animate agent --> proxy : "search, then invoke" [icon: router, parallel: true, desc: "The proxy arms reach the same server through leanproxy-mcp"]
+}
+
+step "Check the result, not the reasoning" {
+  desc "Deterministic checks read the answer and the service state back. Every task ships a reference solution that must pass in CI."
+  focus cli, mcp, proxy, checks, fixture
+  state checks [badge: "PASS", color: green]
+  animate cli --> checks : "Answer: 7" [desc: "The final answer and the state are checked"]
+  animate fixture --> checks : "Expected: 7" [desc: "The check computes the truth from the fixture"]
+}
+
+step "Record and publish" {
+  desc "Every run becomes one JSON line with tokens, cost, turns, calls and the transcript. Committing it to results/ rebuilds the site."
+  focus checks, record, site
+  state checks [badge: "", color: none]
+  animate checks --> record : "Append JSONL" [icon: sheet, desc: "Tokens, cache, cost, turns, every tool call"] {
+    code json "Run record" ```
+      { "arm": "mcp-full", "task_id": "gh-r01",
+        "success": true, "turns": 2,
+        "cache_read_tokens": 47046,
+        "cache_write_tokens": 5426,
+        "cost_usd": 0.073 }
+    ```
+  }
+  animate record --> site : "Charts" [icon: browser, desc: "The site and the report are rebuilt from the records"]
+}

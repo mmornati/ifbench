@@ -30,7 +30,8 @@ def test_findings_come_from_the_records():
 
 def test_report_has_charts_and_nav():
     page = render_html([dict(r) for r in RECORDS], nav="../")
-    assert page.count('class="bar ') == 8  # 4 charts x 2 arms
+    assert page.count('class="bar ') == 12  # 6 charts x 2 arms
+    assert "Tokens written to the prompt cache" in page
     assert 'href="../docs/"' in page and "<link" not in page
 
 
@@ -48,6 +49,11 @@ def test_site_command(tmp_path):
     assert "Latest results" in landing and "assets/site.css" in landing
     assert (out / "docs" / "getting-started.html").exists()
     assert (out / "docs" / "index.html").exists()
+    proxy = (out / "docs" / "diagrams" / "proxy.svg").read_text()
+    assert "color-scheme: dark" in proxy and "light-dark(#f8f7f2" not in proxy
+    assert 'src="docs/diagrams/proxy.svg"' in landing
+    arms = (out / "docs" / "arms.html").read_text()
+    assert 'src="diagrams/cli.svg"' in arms and 'id="how-each-arm-reaches-the-service"' in arms
     assert "Transcripts" in (out / "bench" / "index.html").read_text()
     assert main(["site", str(src), "--out", str(tmp_path / "demo"), "--docs", str(DOCS),
                  "--demo"]) == 0  # fmt: skip

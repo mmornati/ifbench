@@ -1,5 +1,7 @@
 # How it works
 
+![How ifbench runs one task on every arm: seed the fixture, run the agent once per arm, check the state, record and publish](diagrams/pipeline.svg)
+
 ```
  task suite (YAML)  ─►  fixture: a seeded repo, a private database, ...
          │
@@ -26,3 +28,7 @@
 ## Why existing comparisons disagree
 
 Published MCP vs CLI comparisons each cover one service, a handful of tasks and one setup, and their conclusions conflict. ifbench varies the setup on purpose (arm × model × harness × pair), records everything, and makes adding a pair a single directory, so results can be reproduced and extended rather than argued about.
+
+## Diagrams
+
+The flow diagrams in these docs are animated SVGs made with [DynamicArchitectViewer](https://github.com/Osg-Junue/DynamicArchitectViewer): text sources in `docs/diagrams/*.dav`, exported with `./scripts/export_diagrams.sh`. CI fails when an exported SVG no longer matches its source.

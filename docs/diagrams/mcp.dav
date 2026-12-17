@@ -1,0 +1,40 @@
+dav 1
+title "mcp arms: typed tools, paid for on every request"
+
+node agent "Agent" [icon: bot, sub: "Tool schemas in context"]
+node server "github-mcp-server" [icon: api, sub: "stdio, about 50 tools"]
+node api "GitHub API" [icon: cloud, sub: "Sandbox account"]
+
+agent <-> server : "MCP"
+server <-> api : "HTTPS"
+
+step "The tool list rides along" {
+  desc "Every request carries the schemas of every tool the server exposes. mcp-full starts at 26k tokens, mcp-scoped (16 tools) at 14k, cli at 7k."
+  state agent [badge: "26K TOKENS", color: blue]
+  animate server --> agent : "tools/list" [icon: file, desc: "About 50 tool schemas with their parameters"] {
+    code json "One of 50 schemas" ```
+      { "name": "list_issues",
+        "inputSchema": { "properties": {
+          "owner": {...}, "repo": {...},
+          "state": {...}, "labels": {...},
+          "perPage": {...}, "after": {...} } } }
+    ```
+  }
+}
+
+step "One typed call" {
+  desc "The model picks the right tool directly, in one call, with no shell quoting to get wrong."
+  animate agent --> server : "list_issues" [icon: api, desc: "Arguments are validated against the schema"] {
+    code json "Call" ```
+      { "owner": "mmornati", "repo": "ifbench-fx",
+        "state": "OPEN", "labels": ["bug"] }
+    ```
+  }
+  animate server <-> api : "GET /issues" [icon: file, desc: "The server calls the API with its token"]
+  animate server --> agent : "JSON result" [icon: file, color: green, desc: "About 570 characters at the median"]
+}
+
+step "Why the bill stays low" {
+  desc "The schemas never change, so they are read from the prompt cache: 47k cached tokens cost $0.009. mcp-full costs $0.073 a run against $0.058 for cli."
+  state agent [badge: "CACHED", color: green]
+}
