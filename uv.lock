@@ -985,6 +985,7 @@ name = "ifbench"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "aiohttp" },
     { name = "httpx" },
     { name = "inspect-ai" },
     { name = "mcp" },
@@ -1012,6 +1013,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "aiohttp", specifier = ">=3.9" },
     { name = "anthropic", marker = "extra == 'anthropic'" },
     { name = "google-genai", marker = "extra == 'google'" },
     { name = "httpx", specifier = ">=0.27" },

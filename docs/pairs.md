@@ -6,8 +6,14 @@ A *pair* is one service reachable two ways: through its MCP server and through i
 | --- | --- | --- | --- | --- |
 | `github` | [github-mcp-server](https://github.com/github/github-mcp-server) v1.14 | `gh` | 20 read, 10 write | A seeded repository in a sandbox account; one private repository per write task |
 | `postgres` | [Postgres MCP Pro](https://github.com/crystaldba/postgres-mcp) 0.3 (9 tools) | `psql` | 16 read, 10 write | A private database per evaluation with a seeded `shop` schema |
+| `playwright` | [Playwright MCP](https://github.com/microsoft/playwright-mcp) 0.0.87 (25 tools) | [`playwright-cli`](https://github.com/microsoft/playwright-cli) 0.1.26 | 10 read, 5 write | Acme Supply, a small web shop served locally, one tenant per task |
+| `homeassistant` | [ha-mcp](https://github.com/homeassistant-ai/ha-mcp) 9.5 (77 tools) | [`hass-cli`](https://github.com/home-assistant-ecosystem/home-assistant-cli) 1.0.1 | 10 read, 6 write | A throwaway Home Assistant with the `demo` integration; baseline restored around every task |
 
-The two pull in opposite directions. github-mcp-server exposes about 50 tools with large schemas, so tool-definition overhead dominates. Postgres MCP Pro has nine small tools, so the comparison shifts to how well each interface helps the model discover a schema and write correct SQL. Several Postgres tasks only work if the agent reads the documentation stored in the database (table comments).
+The Playwright pair needs no account at all: ifbench serves the shop itself and drives a headless Chromium through both interfaces. Tasks cover pagination, filters, a lazy-loaded list, a hover tooltip, a login, a confirm dialog, a link that opens a new tab, a modal and multi-step forms. Install both interfaces with `./scripts/install_playwright.sh`.
+
+The Home Assistant pair runs against a demo Home Assistant, never your real home: write tasks switch lights, locks, covers and thermostats. `./scripts/start_homeassistant.sh` installs and starts one locally and mints a token; ifbench adds six areas, then puts every demo device back in its baseline state before each task and after each write. ha-mcp exposes 77 tools (about 180k characters of schemas), the largest tool list of any pair. Its own tool-search mode (`ENABLE_TOOL_SEARCH=true`, a handful of discovery tools) is the `mcp-scoped` arm, selected on the server side, so it also runs in the subscription track. One write task hides a trap: the demo's Poorly Installed Door jams when locked, and the agent passes only if it notices and says so.
+
+The first two pull in opposite directions. github-mcp-server exposes about 50 tools with large schemas, so tool-definition overhead dominates. Postgres MCP Pro has nine small tools, so the comparison shifts to how well each interface helps the model discover a schema and write correct SQL. Several Postgres tasks only work if the agent reads the documentation stored in the database (table comments).
 
 ## Tasks
 
@@ -31,4 +37,4 @@ A pair is one directory under `src/ifbench/pairs/<name>/`:
 
 The Postgres pair is the smaller example to copy. Every arm, the subscription track, the proxy arms, the quality analysis and the report work for a new pair with no further code.
 
-Candidates we would like next: Playwright, Kubernetes (`kubectl`), Jira (`acli`), Terraform, Sentry, Home Assistant. Contributions welcome.
+Candidates we would like next: Home Assistant, Garmin, Kubernetes (`kubectl`), Jira (`acli`), Terraform, Sentry. Contributions welcome.
