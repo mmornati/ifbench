@@ -2,12 +2,18 @@
 
 ## 0.1.0 (2026-12-17)
 
-First release: two MCP vs CLI pairs, two tracks, published results and a website.
+First release: five MCP vs CLI pairs, two tracks, published results and a website.
 
 Pairs and tasks
 - GitHub: github-mcp-server vs `gh`, 20 read and 10 write tasks on a seeded fixture repository
 - Postgres: Postgres MCP Pro vs `psql`, 16 read and 10 write tasks on a seeded shop schema,
   one private database per evaluation, SQL-computed checks
+- Playwright: Playwright MCP vs `playwright-cli`, 10 read and 5 write tasks on Acme Supply, a
+  local web shop served by ifbench (no account needed)
+- Home Assistant: ha-mcp vs `hass-cli`, 10 read and 6 write tasks on a throwaway demo
+  instance (`scripts/start_homeassistant.sh`), baseline restored around every task
+- Garmin: Garmin MCP vs `gccli`, 10 read-only tasks on your own account, reference values
+  read from Garmin's API at scoring time
 - Pairs are pluggable: one folder with pair.yaml, tasks, checks and a skill; credentials as
   templates, `--pair` on run, native and tasks, client-side tool filtering, drift patterns
 
@@ -22,6 +28,7 @@ Measurement
 - Reasoning quality: static checks against gh, MCP and SQL snapshots, error taxonomy
   (including `unknown_identifier`, `sql_syntax`), behaviour metrics, optional LLM judge
 - Markdown summary with Wilson and bootstrap intervals and a per-task matrix
+- GitHub fixture writes are paced and secondary rate limits waited out
 
 Results and website
 - First results: Postgres (130 runs) and GitHub (read and write tasks) on Claude Code with
@@ -33,4 +40,4 @@ Results and website
 
 CI
 - Lint, tests on Python 3.11 to 3.13 with a Postgres service, full dry run of every arm,
-  diagram freshness check, GitHub Pages deployment
+  live Playwright and Home Assistant jobs, diagram freshness check, GitHub Pages deployment
