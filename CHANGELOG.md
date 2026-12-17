@@ -1,30 +1,49 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 (2026-12-17)
 
-- Flow diagrams: animated SVGs per arm and for the pipeline (DynamicArchitectViewer, sources in `docs/diagrams/*.dav`, checked in CI), on the site and in the docs; a section explaining why the leanproxy router costs more than the server direct.
-- Report: two more charts, context before the first call and tokens written to the prompt cache.
-- Website: `ifbench site` builds the GitHub Pages site (landing page with live headline numbers, docs rendered from `docs/*.md`, benchmark page); the Pages workflow now runs on docs and report changes too.
-- Report redesign: headline findings, bar charts per metric colored by interface family (CLI, MCP, MCP via proxy) with tooltips, full tables folded under the charts.
-- README rewritten and split into guides under `docs/`.
+First release: five MCP vs CLI pairs, two tracks, published results and a website.
 
-- Postgres pair: Postgres MCP Pro vs psql, 16 read and 10 write tasks on a seeded shop
-  schema, one private database per evaluation, SQL-computed checks
-- Pairs are pluggable: credentials as templates in pair.yaml, `--pair` on run, native and
-  tasks, client-side tool filtering for `mcp-scoped`, per-pair drift patterns
-- Quality: SQL errors classified as `unknown_identifier` (counted as invented) and `sql_syntax`
+Pairs and tasks
+- GitHub: github-mcp-server vs `gh`, 20 read and 10 write tasks on a seeded fixture repository
+- Postgres: Postgres MCP Pro vs `psql`, 16 read and 10 write tasks on a seeded shop schema,
+  one private database per evaluation, SQL-computed checks
+- Playwright: Playwright MCP vs `playwright-cli`, 10 read and 5 write tasks on Acme Supply, a
+  local web shop served by ifbench (no account needed)
+- Home Assistant: ha-mcp vs `hass-cli`, 10 read and 6 write tasks on a throwaway demo
+  instance (`scripts/start_homeassistant.sh`), baseline restored around every task
+- Garmin: Garmin MCP vs `gccli`, 10 read-only tasks on your own account, reference values
+  read from Garmin's API at scoring time
+- Pairs are pluggable: one folder with pair.yaml, tasks, checks and a skill; credentials as
+  templates, `--pair` on run, native and tasks, client-side tool filtering, drift patterns
 
-## 0.1.0 (2026-12-16)
+Arms and tracks
+- API track on Inspect AI with `cli`, `cli+skill`, `mcp-full`, `mcp-scoped`, `mcp+search`,
+  `mcp-proxy` (leanproxy-mcp router), `mcp-proxy-raw`
+- Subscription track: Claude Code, Codex CLI and Antigravity CLI headless, plus
+  `mcp-proxy-passthrough`; records written as runs finish
 
-First release: the framework is complete, no benchmark results are published yet.
+Measurement
+- Run records (JSONL) with tokens, cache reads and writes, cost, time, calls, thinking
+- Reasoning quality: static checks against gh, MCP and SQL snapshots, error taxonomy
+  (including `unknown_identifier`, `sql_syntax`), behaviour metrics, optional LLM judge
+- Markdown summary with Wilson and bootstrap intervals and a per-task matrix
+- GitHub fixture writes are paced and secondary rate limits waited out
+- Read-only pairs: `cli.allowed_subcommands` limits a CLI to read subcommands (API track and
+  Claude Code); the Garmin MCP server runs with its write tools disabled
 
-- GitHub pair: seeded fixture repository, 20 read and 10 write tasks, state-based checks
-- API track on Inspect AI with seven arms: `cli`, `cli+skill`, `mcp-full`, `mcp-scoped`,
-  `mcp+search`, `mcp-proxy` (leanproxy-mcp router), `mcp-proxy-raw`
-- Subscription track: Claude Code, Codex CLI and Antigravity CLI run headless
-- Run records (JSONL) with tokens, cache, cost, time, calls, thinking
-- Reasoning quality: static checks against gh and MCP snapshots, error taxonomy,
-  behaviour metrics, optional LLM judge
-- Markdown summary with Wilson and bootstrap intervals, per-task matrix
-- Self-contained HTML report with side-by-side transcripts, GitHub Pages workflow
-- CI: lint, tests on Python 3.11 to 3.13, full dry run of every arm
+Results and website
+- Results of 2026-12-17 on Claude Code (Claude Opus 5.5) with leanproxy-mcp 1.4, in
+  `results/`: Postgres 130/130, GitHub read 119/120, Playwright 75/75, Home Assistant 83/96
+  (two over-strict checks, fixed after the run); Garmin run privately (personal data)
+- Before/after control on Claude Fable 5.2 (`results/control/`): with compact search results
+  the leanproxy router now costs about the same as the server direct on GitHub ($0.072 vs
+  $0.073, was $0.176) and 1.15x on Postgres (was 2.3x)
+- `ifbench site`: landing page with live headline numbers, docs rendered from `docs/`,
+  benchmark page with findings, six charts and side-by-side transcripts
+- Animated flow diagrams per arm (DynamicArchitectViewer), checked in CI
+- README rewritten around a 60-second start, guides under `docs/`
+
+CI
+- Lint, tests on Python 3.11 to 3.13 with a Postgres service, full dry run of every arm,
+  live Playwright and Home Assistant jobs, diagram freshness check, GitHub Pages deployment
