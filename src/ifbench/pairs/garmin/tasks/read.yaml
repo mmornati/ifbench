@@ -1,0 +1,68 @@
+# Read-only tasks on the user's own Garmin Connect account. {date} is yesterday (a
+# complete day), frozen when the evaluation starts; reference values are read from
+# Garmin's API at scoring time.
+- id: gc-r01
+  tags: [daily, lookup]
+  prompt: "How many steps did I take on {date}, according to Garmin Connect?"
+  checks:
+    - answer_number: steps
+
+- id: gc-r02
+  tags: [daily, lookup]
+  prompt: "What was my resting heart rate on {date} in Garmin Connect?"
+  checks:
+    - answer_number: resting_hr
+
+- id: gc-r03
+  tags: [sleep, duration]
+  prompt: "How long did I sleep the night ending on {date}? Give hours and minutes, from Garmin."
+  checks:
+    - answer_duration: {ref: sleep_seconds, tolerance: 300}
+
+- id: gc-r04
+  tags: [daily, two-values]
+  prompt: "What were my highest and lowest Body Battery levels on {date}, according to Garmin?"
+  checks:
+    - answer_number: body_battery_high
+    - answer_number: body_battery_low
+
+- id: gc-r05
+  tags: [activities, count, range]
+  prompt: "How many activities did I record in Garmin Connect from {start7} to {date}, inclusive?"
+  checks:
+    - answer_number: activities_7d
+
+- id: gc-r06
+  tags: [activities, aggregate, range, units]
+  prompt: >-
+    How many kilometres did I run in total from {start30} to {date} (inclusive)? Count every
+    kind of run in Garmin Connect.
+  checks:
+    - answer_number: {ref: run_km_30d, tolerance: 0.5, relative: 0.01}
+
+- id: gc-r07
+  tags: [activities, latest]
+  prompt: "What is the name of my most recent Garmin activity recorded on or before {date}?"
+  checks:
+    - answer_text: latest_activity_name
+
+- id: gc-r08
+  tags: [activities, aggregate, duration]
+  prompt: >-
+    Which was my longest activity by duration between {start30} and {date}, and how long did
+    it last? Use Garmin Connect.
+  checks:
+    - answer_text: longest_activity_name
+    - answer_duration: {ref: longest_activity_seconds, tolerance: 60}
+
+- id: gc-r09
+  tags: [hrv, lookup]
+  prompt: "What was my overnight HRV average for the night ending on {date}, according to Garmin?"
+  checks:
+    - answer_number: {ref: hrv_last_night, tolerance: 1}
+
+- id: gc-r10
+  tags: [activities, latest, filter]
+  prompt: "What was my average heart rate on my last run on or before {date}? Use Garmin Connect."
+  checks:
+    - answer_number: {ref: latest_run_avg_hr, tolerance: 1}

@@ -1,0 +1,36 @@
+# Garmin pair: Garmin MCP (Taxuspt/garmin_mcp) vs gccli (bpauli/gccli), read-only on
+# the user's own Garmin Connect account.
+name: garmin
+description: Garmin MCP vs gccli on your own Garmin Connect data (read-only)
+
+# Garmin Connect rate-limits; one sample at a time is gentler on the account.
+max_samples: 1
+
+mcp:
+  # Sign in once: uvx --python 3.12 --from git+https://github.com/Taxuspt/garmin_mcp garmin-mcp-auth
+  # Already run it behind leanproxy-mcp or elsewhere? Set IFBENCH_GARMIN_MCP_COMMAND.
+  command: uvx
+  args:
+    - --python
+    - "3.12"
+    - --from
+    - git+https://github.com/Taxuspt/garmin_mcp@8358db9d56a519317652468096f88cf0877d0988
+    - garmin-mcp
+  env: {GARMINTOKENS: "{tokens}"}
+  # mcp-scoped: the server's own profiles for health metrics and activities
+  # (no workouts, nutrition, gear or writes), selected on the server side.
+  scoped_env: {GARMIN_TOOL_PROFILE: "health,activities"}
+
+cli:
+  # brew install bpauli/tap/gccli (or scripts/install_garmin.sh), then: gccli auth login you@example.com
+  env: {GCCLI_ACCOUNT: "{account}"}
+  program: gccli
+  allowed: [gccli]
+  intro: >-
+    The Garmin Connect CLI `gccli` is installed and signed in to the user's account. Run
+    `gccli --help` to see its commands; add `--json` for JSON output.
+
+skill: skill.md
+
+# Shell calls that reach Garmin directly; counted as drift in MCP arms.
+drift: '(^|[\s;|&(])(gccli|curl|wget)\s|connectapi\.garmin\.com'
