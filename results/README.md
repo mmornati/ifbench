@@ -84,12 +84,36 @@ File: `2026-12-17-homeassistant-quality.jsonl` (96 runs: 10 read and 6 write tas
   - `ha-w01` in `cli`: asked to turn off the living-room lights, the model also turned
     off `switch.decorative_lights`.
 
-### Garmin: run, not published
+### Garmin: `gccli` vs Garmin MCP (redacted)
 
-The Garmin pair ran too (60 runs on the owner's own account, garmin_mcp at
-`8358db9`, gccli 3.4.0). Its records hold personal health and activity data (sleep,
-heart rate, HRV, run names and places), so they stay out of this public folder until
-the owner decides to publish them.
+File: `2026-12-17-garmin-quality.jsonl` (60 runs: 10 read tasks on the owner's own
+account, all six arms).
+
+- Versions: garmin_mcp at `8358db9`, gccli 3.4.0, leanproxy-mcp 1.4.
+- Wall time: 538 s.
+- **Redacted records.** The answers and tool results hold personal health and activity data
+  (sleep, heart rate, HRV, run names and places), so the published records keep numbers
+  only: tokens, cost, timing, success, each call's tool name, failure flag and result size,
+  each check's name and result, and numeric quality counts. Answers, transcripts, thinking,
+  call arguments, error text and check details are dropped (`scripts/redact_records.py`;
+  each record carries `"redacted": true`). The benchmark page shows these runs without
+  their transcripts.
+- These runs predate the read-only guard added to the pair afterwards (disabled write
+  tools in every MCP arm, read-only `gccli` subcommands). None of the 60 runs called a
+  tool or command that writes.
+- One failure: `gc-r08` in `mcp-proxy-passthrough`. leanproxy-mcp answered the client's
+  `tools/list` before the upstream server, started through `uvx`, was ready, so the
+  model saw only `read_result` and could not reach Garmin. A proxy start-up race, not a
+  model error; the other 9 passthrough runs saw every tool.
+
+| Arm | Passed | Tokens vs `cli` | Cost / run |
+| --- | ---: | ---: | ---: |
+| `cli` | 10/10 | 1.00x | $0.061 |
+| `cli+skill` | 10/10 | 0.45x | $0.045 |
+| `mcp-proxy` | 10/10 | 0.56x | $0.038 |
+| `mcp-scoped` | 10/10 | 2.18x | $0.054 |
+| `mcp-full` | 10/10 | 4.35x | $0.060 |
+| `mcp-proxy-passthrough` | 9/10 | 4.46x | $0.057 |
 
 ### Same-model control: leanproxy-mcp 1.3 vs 1.4 on Claude Fable 5.2
 

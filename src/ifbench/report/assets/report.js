@@ -33,7 +33,7 @@ function col(r) {
     const shell = a && typeof a === 'object' && Object.keys(a).length === 1 && (a.command || a.CommandLine);
     const args = shell ? '$ ' + shell : typeof a === 'string' ? a : JSON.stringify(a, null, 1);
     return `<div class="call ${c.failed ? 'failed' : ''}"><div class="head">${i + 1}. <code>${esc(c.tool)}</code> ${fs}</div>
-      <pre>${esc(args)}</pre>${c.error ? `<pre class="bad">${esc(c.error)}</pre>` : ''}
+      ${a === undefined ? '' : `<pre>${esc(args)}</pre>`}${c.error ? `<pre class="bad">${esc(c.error)}</pre>` : ''}
       <div class="metrics">${c.result_chars ?? 0} result chars</div></div>`;
   }).join('') || '<p class="muted">No tool calls.</p>';
   const thinking = (r.thinking || []).length ? `<details><summary>Thinking (${r.thinking.length})</summary>
@@ -47,7 +47,9 @@ function col(r) {
     ${(r.input_tokens + r.cache_read_tokens).toLocaleString()} in / ${r.output_tokens.toLocaleString()} out tokens ·
     ${cost} · ${r.total_time == null ? '' : r.total_time.toFixed(1) + ' s'}</div>
     ${judge}<details open><summary>Tool calls (${(r.calls || []).length})</summary>${calls}</details>
-    ${thinking}<details><summary>Answer and checks</summary><pre>${esc(r.answer)}</pre><ul>${checks}</ul></details></div>`;
+    ${thinking}<details><summary>Answer and checks</summary>${r.redacted
+      ? '<p class="muted">Redacted: this pair reads personal data, so only numbers are published.</p>'
+      : `<pre>${esc(r.answer)}</pre>`}<ul>${checks}</ul></details></div>`;
 }
 function onGroup() {
   const g = $('#group').value;

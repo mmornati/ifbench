@@ -108,7 +108,20 @@ Page snapshots dominate every arm. Through the router a task takes more turns (1
 
 ha-mcp's tool list is huge: `mcp-full` sends 26 times the tokens of `hass-cli` and costs three times as much. The router brings it back to CLI level. Two read tasks fail in every arm because their check is too strict ([details](results/README.md#home-assistant-hass-cli-vs-ha-mcp)).
 
-**Across the pairs:** the CLI is the leanest, and the gap grows with the size of the MCP tool list. Since leanproxy-mcp 1.4 returns compact search results, the router no longer costs a premium on a large tool list: on GitHub it matches `mcp-full`'s bill with a third of the tokens, and on Home Assistant it cuts the bill by 60%. With a small tool list (Postgres) or long browsing sessions (Playwright), its extra search turn still costs 10–35% more than the server direct ([why](docs/arms.md#when-the-router-pays-off)). [Explore every run →](https://mmornati.github.io/ifbench/bench/)
+### Garmin: `gccli` vs Garmin MCP (10 read tasks, 60 runs)
+
+| Arm | Passed | Tokens vs `cli` | Cost / run | Failed tool calls |
+| --- | ---: | ---: | ---: | ---: |
+| `cli` | 10/10 | 1.00x | $0.061 | 9% |
+| `cli+skill` | 10/10 | 0.45x | $0.045 | 33% |
+| `mcp-proxy` (router) | 10/10 | 0.56x | $0.038 | 0% |
+| `mcp-scoped` | 10/10 | 2.18x | $0.054 | 0% |
+| `mcp-full` | 10/10 | 4.35x | $0.060 | 0% |
+| `mcp-proxy-passthrough` | 9/10 | 4.46x | $0.057 | 0% |
+
+Run on the owner's own account, so the published records are numbers only, without answers or transcripts. The router is the cheapest arm here. Its passthrough failure is a proxy start-up race ([details](results/README.md#garmin-gccli-vs-garmin-mcp-redacted)).
+
+**Across the pairs:** the CLI is usually the leanest, and the gap grows with the size of the MCP tool list. Since leanproxy-mcp 1.4 returns compact search results, the router no longer costs a premium on a large tool list: on GitHub it matches `mcp-full`'s bill with a third of the tokens, on Home Assistant it cuts the bill by 60%, and on Garmin it is the cheapest arm. With a small tool list (Postgres) or long browsing sessions (Playwright), its extra search turn still costs 10–35% more than the server direct ([why](docs/arms.md#when-the-router-pays-off)). [Explore every run →](https://mmornati.github.io/ifbench/bench/)
 
 ## Pairs
 

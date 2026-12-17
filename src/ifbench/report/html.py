@@ -35,7 +35,7 @@ KEEP = (
     "pair", "model", "track", "harness", "arm", "task_id", "kind", "epoch", "success",
     "checks", "answer", "input_tokens", "cache_read_tokens", "output_tokens",
     "reasoning_tokens", "turns", "tool_calls", "tool_errors", "cost_usd", "total_time",
-    "error", "limit", "calls", "drift_calls", "thinking", "quality",
+    "error", "limit", "calls", "drift_calls", "thinking", "quality", "redacted",
 )  # fmt: skip
 MAX_ARG_CHARS = 2000
 MAX_ERROR_CHARS = 1000
