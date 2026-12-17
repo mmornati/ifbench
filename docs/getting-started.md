@@ -47,6 +47,8 @@ export IFBENCH_GITHUB_TOKEN="$(gh auth token)"   # or a sandbox account's token
 
 Write tasks create and delete private repositories named `ifbench-*`, so the token needs the `repo` and `delete_repo` scopes (`gh auth refresh -s delete_repo`). With a personal login, prefer a sandbox account or run read tasks only (`--tasks read`).
 
+Each write task seeds a fresh repository (about 27 writes). GitHub's secondary rate limits allow roughly 500 content-creating requests an hour, so ifbench spaces writes by `IFBENCH_GITHUB_WRITE_INTERVAL` seconds (default 1) and waits out a secondary limit instead of failing. A full write suite on six arms takes a few hours; for a quicker pass, run fewer arms or tasks.
+
 ### Then pick how you pay
 
 **With a subscription** (Claude Code, Codex or Antigravity signed in, no API key):
