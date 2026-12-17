@@ -52,7 +52,7 @@ The first start installs Home Assistant in `~/.cache/ifbench/homeassistant` (a f
 
 ```bash
 ./scripts/install_garmin.sh     # gccli, python-garminconnect, the Garmin MCP server
-uvx --python 3.12 --from git+https://github.com/Taxuspt/garmin_mcp garmin-mcp-auth   # once
+uvx --python 3.12 --from git+https://github.com/Taxuspt/garmin_mcp@8358db9d56a519317652468096f88cf0877d0988 garmin-mcp-auth   # once
 gccli auth login you@example.com                                                      # once
 ```
 

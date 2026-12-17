@@ -163,3 +163,69 @@ def test_env_is_read_only(monkeypatch, tmp_path):
     assert asyncio.run(env.fixture("read")) == FX
     with pytest.raises(ValueError):
         asyncio.run(env.fixture("write"))
+
+
+def test_gccli_read_only_in_the_api_shell():
+    from ifbench.tools.shell import ToolError, check_subcommands
+
+    limits = PAIR.config()["cli"]["allowed_subcommands"]
+    for ok in (
+        "gccli health summary 2026-12-16 --json",
+        "gccli --json health sleep 2026-12-16",
+        "gccli activities search --start-date 2026-12-10 --end-date 2026-12-16 | head",
+        "gccli --help",
+        "gccli activity delete --help",
+    ):
+        check_subcommands(ok, limits)
+    for bad in (
+        "gccli activity delete 123 --force",
+        "gccli body add-weight 70",
+        "gccli health sleep note 2026-12-16 'x'",
+        "gccli health summary && gccli workouts delete 1",
+        "echo $(gccli auth token)",
+    ):
+        with pytest.raises(ToolError):
+            check_subcommands(bad, limits)
+
+
+def test_gccli_read_only_in_claude_code(tmp_path):
+    from ifbench.native.base import ArmContext
+    from ifbench.native.claude_code import ClaudeCode
+
+    ctx = ArmContext(
+        arm="cli",
+        pair=PAIR.config(),
+        pair_dir=PAIR.dir,
+        credentials={"tokens": str(tmp_path), "account": ""},
+        workdir=tmp_path,
+        prompt="x",
+    )
+    argv = ClaudeCode().invocation(ctx).argv
+    assert "Bash(gccli:*)" not in argv
+    assert "Bash(gccli health summary:*)" in argv
+    assert "Bash(gccli health sleep note:*)" in argv[argv.index("--disallowedTools") :]
+
+
+def test_other_native_clis_refuse_the_read_only_cli(tmp_path):
+    from ifbench.native.base import ArmContext
+    from ifbench.native.codex import Codex
+
+    ctx = ArmContext(
+        arm="cli",
+        pair=PAIR.config(),
+        pair_dir=PAIR.dir,
+        credentials={"tokens": str(tmp_path), "account": ""},
+        workdir=tmp_path,
+        prompt="x",
+    )
+    with pytest.raises(ValueError, match="read-only"):
+        Codex().invocation(ctx)
+
+
+def test_mcp_write_tools_disabled_in_every_arm():
+    config = PAIR.config()
+    creds = {"tokens": "/t", "account": ""}
+    for scoped in (False, True):
+        disabled = mcp_env(config, creds, scoped=scoped)["GARMIN_DISABLED_TOOLS"].split(",")
+        assert {"delete_workouts", "add_weigh_in", "upload_workout"} <= set(disabled)
+        assert all(t and " " not in t for t in disabled)

@@ -75,9 +75,9 @@ READ_ANSWERS = {
 }
 WRONG_ANSWERS = {
     "ha-r01": "4 lights are on.",
-    "ha-r03": "Kitchen Door, Poorly Installed Door and Front Door.",
+    "ha-r03": "Only the Kitchen Door is unlocked.",
     "ha-r05": "Living Room RGBWW Lights, Ceiling Lights and Kitchen Lights.",
-    "ha-r09": "Kitchen Window, Garage Door, Front Gate and Office Blind.",
+    "ha-r09": "Kitchen Window and Garage Door.",
 }
 
 

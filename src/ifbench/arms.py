@@ -99,7 +99,10 @@ def build_arm(
             else None
         )
         shell = make_shell(
-            env=render_env(cli.get("env"), credentials), allowed=cli_allowed(pair), home=home
+            env=render_env(cli.get("env"), credentials),
+            allowed=cli_allowed(pair),
+            home=home,
+            subcommands=cli.get("allowed_subcommands"),
         )
         return ArmSurface(arm, "cli", [shell], prompt, {"program": cli.get("program")})
 
