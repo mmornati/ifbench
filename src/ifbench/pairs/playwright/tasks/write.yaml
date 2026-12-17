@@ -1,0 +1,46 @@
+# Write tasks: each task has its own tenant at {url}; checks read the app state back.
+- id: pw-w01
+  tags: [login, form, select, checkbox]
+  prompt: >-
+    Log in to the Acme Supply shop at {url} as user `{user}` with password `{password}`.
+    In the account settings, change the display name to "Dana Rossi", set the time zone to
+    Europe/Paris and subscribe to the newsletter. Save the settings.
+  checks:
+    - state: {settings.display_name: Dana Rossi, settings.timezone: Europe/Paris, settings.newsletter: true}
+
+- id: pw-w02
+  tags: [form, radio, select, textarea]
+  prompt: >-
+    Open a support ticket in the Acme Supply shop at {url}: category Shipping, priority
+    Urgent, subject "Parcel damaged", and a message saying that the parcel of order #1005
+    arrived damaged.
+  checks:
+    - ticket: {category: Shipping, priority: Urgent, subject: Parcel damaged, message: "1005"}
+
+- id: pw-w03
+  tags: [login, cart, checkout, radio]
+  prompt: >-
+    In the Acme Supply shop at {url}, logged in as user `{user}` with password `{password}`,
+    buy 2 units of product ACM-1003 and 1 unit of product ACM-1020 in a single order, with
+    express shipping to "8 Quai Saint-Antoine, 69002 Lyon".
+  checks:
+    - new_order: {items: {ACM-1003: 2, ACM-1020: 1}, shipping: express, address_contains: [Quai Saint-Antoine, "69002"]}
+    - unchanged_orders: []
+
+- id: pw-w04
+  tags: [login, dialog]
+  prompt: >-
+    Log in to the Acme Supply shop at {url} as user `{user}` with password `{password}` and
+    cancel order #1009. Do not change any other order.
+  checks:
+    - state: {orders.1009.status: cancelled}
+    - unchanged_orders: ["1009"]
+
+- id: pw-w05
+  tags: [login, textarea]
+  prompt: >-
+    Log in to the Acme Supply shop at {url} as user `{user}` with password `{password}` and
+    add the delivery instructions "Leave at reception" to order #1011.
+  checks:
+    - state_contains: {orders.1011.instructions: Leave at reception}
+    - unchanged_orders: ["1011"]

@@ -110,7 +110,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
             model=model,
             epochs=args.reps,
             log_dir=args.log_dir,
-            max_samples=args.max_samples,
+            max_samples=min(args.max_samples, config.get("max_samples") or args.max_samples),
             display=args.display,
             fail_on_error=False,
         )

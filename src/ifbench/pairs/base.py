@@ -80,5 +80,10 @@ def load_tasks(pair_dir: Path, selection: str | list[str] = "all") -> list[dict[
 
 
 def render_env(templates: dict[str, Any] | None, credentials: dict[str, str]) -> dict[str, str]:
-    """Fill `{token}`-style templates from pair.yaml with the env's credentials."""
-    return {k: str(v).format_map(credentials) for k, v in (templates or {}).items()}
+    """Fill `{token}`-style templates from pair.yaml with the env's credentials.
+
+    Variables that come out empty are left out, so an optional setting (a browser path,
+    say) falls back to the tool's default instead of being set to "".
+    """
+    filled = {k: str(v).format_map(credentials) for k, v in (templates or {}).items()}
+    return {k: v for k, v in filled.items() if v != ""}

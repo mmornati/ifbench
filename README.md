@@ -91,8 +91,9 @@ With only nine small tools, MCP costs about the same as the CLI and makes cleane
 | --- | --- | --- | --- |
 | `github` | [github-mcp-server](https://github.com/github/github-mcp-server) (about 50 tools) | `gh` | 20 read, 10 write |
 | `postgres` | [Postgres MCP Pro](https://github.com/crystaldba/postgres-mcp) (9 tools) | `psql` | 16 read, 10 write |
+| `playwright` | [Playwright MCP](https://github.com/microsoft/playwright-mcp) (25 tools) | [`playwright-cli`](https://github.com/microsoft/playwright-cli) | 10 read, 5 write, no account needed |
 
-Next on the list: Playwright, Kubernetes, Jira, Terraform. [Add your own →](docs/pairs.md#adding-a-pair)
+Next on the list: Home Assistant, Garmin, Kubernetes, Jira. [Add your own →](docs/pairs.md#adding-a-pair)
 
 ## Documentation
 

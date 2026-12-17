@@ -31,6 +31,14 @@ docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:16
 export IFBENCH_POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/postgres
 ```
 
+### Playwright: playwright-cli vs Playwright MCP (no account needed)
+
+```bash
+./scripts/install_playwright.sh      # both interfaces and their browsers
+```
+
+The pair serves its own test shop on localhost, so there is nothing else to set up.
+
 ### GitHub: gh vs github-mcp-server
 
 ```bash

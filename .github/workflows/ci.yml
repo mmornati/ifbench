@@ -101,6 +101,18 @@ jobs:
           uv run ifbench run --pair postgres --dry-run --display plain --tasks pg-r01,pg-w01 \
             --out runs/dry-run-postgres.jsonl
           uv run ifbench summary runs/dry-run-postgres.jsonl >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install playwright-cli and Playwright MCP
+        run: ./scripts/install_playwright.sh
+      - name: Playwright pair, live (real browser through both interfaces)
+        run: uv run pytest -q tests/test_playwright.py
+      - name: Dry run every arm on the Playwright pair (real MCP server and proxy)
+        run: |
+          uv run ifbench run --pair playwright --dry-run --display plain --tasks pw-r01,pw-w04 \
+            --out runs/dry-run-playwright.jsonl
+          uv run ifbench summary runs/dry-run-playwright.jsonl >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: dry-run-records
