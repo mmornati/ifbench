@@ -39,6 +39,15 @@ export IFBENCH_POSTGRES_URL=postgresql://postgres:postgres@localhost:5432/postgr
 
 The pair serves its own test shop on localhost, so there is nothing else to set up.
 
+### Home Assistant: hass-cli vs ha-mcp (no account needed)
+
+```bash
+./scripts/install_homeassistant.sh            # ha-mcp and hass-cli (uv tools)
+eval "$(./scripts/start_homeassistant.sh)"     # a demo Home Assistant on :8123, exports the URL and token
+```
+
+The first start installs Home Assistant in `~/.cache/ifbench/homeassistant` (a few minutes). Never point `IFBENCH_HASS_URL` at your real home: write tasks change devices.
+
 ### GitHub: gh vs github-mcp-server
 
 ```bash

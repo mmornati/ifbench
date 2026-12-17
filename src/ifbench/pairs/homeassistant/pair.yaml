@@ -1,0 +1,31 @@
+# Home Assistant pair: ha-mcp (homeassistant-ai/ha-mcp) vs hass-cli (home-assistant-ecosystem/home-assistant-cli),
+# against a throwaway Home Assistant running the demo integration.
+name: homeassistant
+description: ha-mcp vs hass-cli on a demo Home Assistant
+
+# One Home Assistant is shared by every task, and write tasks change its devices:
+# samples run one at a time and the baseline is restored between tasks.
+max_samples: 1
+
+mcp:
+  # uv tool install ha-mcp==9.5.0
+  command: ha-mcp
+  args: []
+  env: {HOMEASSISTANT_URL: "{url}", HOMEASSISTANT_TOKEN: "{token}"}
+  # mcp-scoped: ha-mcp's own tool search mode (a handful of discovery tools that
+  # find and call the other 70+ on demand), selected on the server side.
+  scoped_env: {ENABLE_TOOL_SEARCH: "true"}
+
+cli:
+  # uv tool install homeassistant-cli==1.0.1
+  env: {HASS_SERVER: "{url}", HASS_TOKEN: "{token}"}
+  program: hass-cli
+  allowed: [hass-cli]
+  intro: >-
+    The Home Assistant CLI `hass-cli` is installed and already connected to the user's Home
+    Assistant (no server or token flags needed). Run `hass-cli --help` to see its commands.
+
+skill: skill.md
+
+# Shell calls that reach Home Assistant directly; counted as drift in MCP arms.
+drift: '(^|[\s;|&(])(hass-cli|curl|wget)\s|/api/(states|services|template)'

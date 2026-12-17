@@ -117,3 +117,35 @@ jobs:
         with:
           name: dry-run-records
           path: runs/
+
+  homeassistant:
+    # The Home Assistant pair against a real demo Home Assistant, through both interfaces.
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --group dev
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ifbench/homeassistant/venv
+          key: homeassistant-${{ runner.os }}-${{ hashFiles('scripts/start_homeassistant.sh') }}
+      - name: Install ha-mcp and hass-cli
+        run: ./scripts/install_homeassistant.sh
+      - name: Start a demo Home Assistant
+        run: |
+          eval "$(./scripts/start_homeassistant.sh)"
+          echo "IFBENCH_HASS_URL=$IFBENCH_HASS_URL" >> "$GITHUB_ENV"
+          echo "::add-mask::$IFBENCH_HASS_TOKEN"
+          echo "IFBENCH_HASS_TOKEN=$IFBENCH_HASS_TOKEN" >> "$GITHUB_ENV"
+      - name: Home Assistant pair, live (reference solutions, hass-cli, ha-mcp)
+        run: uv run pytest -q tests/test_homeassistant.py
+      - name: Dry run the direct arms on the Home Assistant pair (real ha-mcp)
+        run: |
+          uv run ifbench run --pair homeassistant --dry-run --display plain \
+            --arms cli,cli+skill,mcp-full,mcp-scoped,mcp+search --tasks ha-r01,ha-w03 \
+            --out runs/dry-run-homeassistant.jsonl
+          uv run ifbench summary runs/dry-run-homeassistant.jsonl >> "$GITHUB_STEP_SUMMARY"
+      - name: Home Assistant log
+        if: failure()
+        run: tail -100 ~/.cache/ifbench/homeassistant/hass.log

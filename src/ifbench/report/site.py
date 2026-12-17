@@ -228,7 +228,7 @@ search_tools, a large schema result, then invoke_tool."></figure>
 </div></section>
 <section class="block"><div class="wrap"><div class="band">
 <h2>Bring your own MCP server</h2>
-<p class="muted">Kubernetes, Playwright, Jira, Terraform: a new pair is one folder.
+<p class="muted">Garmin, Kubernetes, Jira, Terraform: a new pair is one folder.
 Every arm, the subscription track and this site work for it unchanged.</p>
 <div class="cta" style="justify-content:center"><a class="btn primary" href="docs/pairs.html">
 Add a pair</a><a class="btn" href="docs/">Read the docs</a></div></div></div></section>
