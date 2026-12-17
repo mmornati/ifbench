@@ -73,7 +73,9 @@ def load_tasks(pair_dir: Path, selection: str | list[str] = "all") -> list[dict[
     if selection == "all":
         return tasks
     wanted = selection.split(",") if isinstance(selection, str) else selection
-    chosen = [t for t in tasks if any(t["id"] == w or t["id"].startswith(w) for w in wanted)]
+    chosen = [
+        t for t in tasks if any(w in (t["id"], t["kind"]) or t["id"].startswith(w) for w in wanted)
+    ]
     if not chosen:
         raise ValueError(f"no tasks match {selection!r}")
     return chosen

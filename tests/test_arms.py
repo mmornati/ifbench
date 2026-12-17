@@ -31,6 +31,15 @@ def test_leanproxy_config_passes_token_by_reference():
     assert leanproxy_config(PAIR, governor=False)["response"]["enabled"] is False
 
 
+def test_leanproxy_config_skips_unset_optional_variables():
+    from ifbench.pairs import get_pair
+
+    pair = get_pair("playwright").config()
+    creds = {"session": "s", "browsers": "/b", "chrome": ""}
+    env = leanproxy_config(pair, governor=True, credentials=creds)["servers"][0]["stdio"]["env"]
+    assert env == ["PLAYWRIGHT_BROWSERS_PATH=${IFBENCH_UPSTREAM_PLAYWRIGHT_BROWSERS_PATH}"]
+
+
 def test_leanproxy_command_uses_private_home():
     command, args, env = leanproxy_command(PAIR, CREDS, governor=False)
     config = args[args.index("--config") + 1]
