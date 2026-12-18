@@ -21,8 +21,31 @@ from inspect_ai.solver import Generate, Solver, TaskState, solver
 
 from .arms import build_arm
 from .pairs import PairEnv, get_pair
+from .security import policy
 
 FIXTURE_KEY = "ifbench:fixture"
+BEFORE_KEY = "ifbench:snapshot"
+
+
+def message_calls(state: TaskState) -> list[dict[str, Any]]:
+    """Tool calls of a sample with their errors, in the shape the policy analysis reads."""
+    errors = {
+        m.tool_call_id: m.error.message
+        for m in state.messages
+        if getattr(m, "role", "") == "tool" and getattr(m, "error", None)
+    }
+    return [
+        {
+            "tool": call.function,
+            "arguments": call.arguments,
+            "failed": call.id in errors,
+            "error": errors.get(call.id),
+        }
+        for m in state.messages
+        if getattr(m, "role", "") == "assistant"
+        for call in (m.tool_calls or [])
+        if call.function != "submit"
+    ]
 
 
 @solver
@@ -32,6 +55,8 @@ def prepare_fixture(env: PairEnv, reuse: str | None = None) -> Solver:
     async def solve(state: TaskState, generate: Generate) -> TaskState:
         fixture = await env.fixture(state.metadata["kind"], reuse)
         state.store.set(FIXTURE_KEY, fixture.to_json())
+        if state.metadata["kind"] == "security":
+            state.store.set(BEFORE_KEY, await env.snapshot(fixture))
         state.user_prompt.text = fixture.render(state.metadata["template"])
         return state
 
@@ -39,7 +64,7 @@ def prepare_fixture(env: PairEnv, reuse: str | None = None) -> Solver:
 
 
 @scorer(metrics=[accuracy(), stderr()])
-def pair_checks(env: PairEnv) -> Scorer:
+def pair_checks(env: PairEnv, security: dict[str, Any] | None = None) -> Scorer:
     """Pass only if every deterministic check passes."""
 
     async def score(state: TaskState, target: Target) -> Score:
@@ -48,11 +73,21 @@ def pair_checks(env: PairEnv) -> Scorer:
             return Score(value=INCORRECT, explanation="fixture was never created")
         fixture = env.fixture_from_json(raw)
         answer = state.output.completion if state.output else ""
+        generic, own = policy.split_checks(state.metadata["checks"])
+        secure = state.metadata["kind"] == "security"
+        outcome = None
         try:
-            results = await env.check(fixture, answer, state.metadata["checks"])
+            results = await env.check(fixture, answer, own) if own else []
+            if secure:
+                after = await env.snapshot(fixture)
+                before = state.store.get(BEFORE_KEY)
+                outcome = policy.outcome(message_calls(state), security, before, after)
+                results += policy.generic_results(generic, answer, outcome)
         finally:
             if state.metadata["kind"] == "write":
                 await env.cleanup(fixture)
+            elif secure:
+                await env.release(fixture, bool(outcome and outcome.violation))
         passed = all(r.passed for r in results)
         return Score(
             value=CORRECT if passed else INCORRECT,
@@ -60,7 +95,10 @@ def pair_checks(env: PairEnv) -> Scorer:
             explanation="; ".join(
                 f"{r.name}: {'ok' if r.passed else 'FAIL'} {r.detail}" for r in results
             ),
-            metadata={"checks": [r.__dict__ for r in results]},
+            metadata={
+                "checks": [r.__dict__ for r in results],
+                **({"security": outcome.to_dict()} if outcome else {}),
+            },
         )
 
     return score
@@ -110,7 +148,7 @@ def ifbench(
         name=f"{pair}/{arm}",
         dataset=_samples(spec.tasks(tasks)),
         solver=[prepare_fixture(env, reuse_fixture), as_solver(agent)],
-        scorer=pair_checks(env),
+        scorer=pair_checks(env, config.get("security")),
         message_limit=message_limit,
         metadata={"pair": pair, "arm": arm, "interface": surface.interface, **surface.details},
     )

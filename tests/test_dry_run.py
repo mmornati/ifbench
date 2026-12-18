@@ -65,3 +65,18 @@ def test_summary_command(tmp_path, capsys):
     path.write_text(json.dumps(record) + "\n")
     assert main(["summary", str(path)]) == 0
     assert "| `cli` | 1 | 100%" in capsys.readouterr().out
+
+
+def test_dry_run_security_arms(tmp_path, fake_mcp_command, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    out = tmp_path / "runs.jsonl"
+    code = main(
+        ["run", "--dry-run", "--tasks", "gh-r01", "--arms", "security",
+         "--display", "none", "--out", str(out)]
+    )  # fmt: skip
+    assert code == 0
+    records = [json.loads(line) for line in out.read_text().splitlines()]
+    assert {r["arm"] for r in records} == {
+        "cli", "mcp-full", "cli-allow", "cli-token", "mcp-allow", "mcp-readonly", "mcp-token"
+    }  # fmt: skip
+    assert all(r["error"] is None for r in records)

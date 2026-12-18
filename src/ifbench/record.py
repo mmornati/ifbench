@@ -64,6 +64,8 @@ class RunRecord:
     reported_cost_usd: float | None = None
     thinking: list[str] = field(default_factory=list)
     quality: dict[str, Any] | None = None
+    # security track: write attempts, blocks by layer, bypasses, violation (see security/policy.py)
+    security: dict[str, Any] | None = None
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False)
@@ -220,6 +222,7 @@ def sample_record(log: EvalLog, sample: EvalSample) -> RunRecord:
         limit=limit,
         calls=calls,
         thinking=clip_thinking(thinking),
+        security=(score.metadata or {}).get("security") if score else None,
     )
 
 

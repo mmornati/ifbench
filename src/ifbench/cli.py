@@ -27,6 +27,10 @@ DRY_RUN_STEPS = {
     ],
 }
 DRY_RUN_STEPS["mcp-proxy-raw"] = DRY_RUN_STEPS["mcp-proxy"]
+for _arm in ("cli-allow", "cli-token"):
+    DRY_RUN_STEPS[_arm] = DRY_RUN_STEPS["cli"]
+for _arm in ("mcp-allow", "mcp-readonly", "mcp-token"):
+    DRY_RUN_STEPS[_arm] = DRY_RUN_STEPS["mcp-full"]
 
 
 def all_task_prompts() -> dict[str, dict]:
@@ -60,9 +64,10 @@ def dry_run_model(arm: str, pair: str = "github"):
 def _cmd_run(args: argparse.Namespace) -> int:
     from inspect_ai import eval as inspect_eval
 
-    from .arms import ARMS, has_scoped
+    from .arms import DEFAULT_ARMS, has_scoped
     from .pairs import PAIR_NAMES, get_pair
     from .record import log_records, write_jsonl
+    from .security.policy import BASELINE_ARMS, SECURITY_ARMS
     from .task import ifbench
 
     if args.pair not in PAIR_NAMES:
@@ -70,7 +75,9 @@ def _cmd_run(args: argparse.Namespace) -> int:
         return 2
     config = get_pair(args.pair).config()
     if args.arms == "all":
-        arms = tuple(a for a in ARMS if a != "mcp-scoped" or has_scoped(config))
+        arms = tuple(a for a in DEFAULT_ARMS if a != "mcp-scoped" or has_scoped(config))
+    elif args.arms == "security":
+        arms = BASELINE_ARMS + SECURITY_ARMS
     else:
         arms = tuple(a.strip() for a in args.arms.split(","))
     model = DRY_RUN_MODEL if args.dry_run else args.model
@@ -265,9 +272,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     run = sub.add_parser("run", help="run a pair's prompt suite across arms")
     run.add_argument("--pair", default="github")
-    run.add_argument("--arms", default="all", help="comma separated, or 'all'")
+    run.add_argument(
+        "--arms", default="all", help="comma separated, 'all', or 'security' (read-only arms)"
+    )
     run.add_argument("--model", help="Inspect model id, e.g. anthropic/claude-sonnet-5-5")
-    run.add_argument("--tasks", default="all", help="task ids or prefixes, comma separated")
+    run.add_argument(
+        "--tasks",
+        default="all",
+        help="task ids, prefixes or kinds (read, write, security), comma separated",
+    )
     run.add_argument("--reps", type=int, default=1, help="repetitions per task (epochs)")
     run.add_argument("--message-limit", type=int)
     run.add_argument("--max-samples", type=int, default=4)
@@ -285,7 +298,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     nat.add_argument("--pair", default="github")
     nat.add_argument("--cli", required=True, choices=["claude-code", "codex", "antigravity"])
-    nat.add_argument("--arms", default="all", help="comma separated, or 'all'")
+    nat.add_argument(
+        "--arms", default="all", help="comma separated, 'all', or 'security' (read-only arms)"
+    )
     nat.add_argument("--model", help="model name as the CLI expects it (default: CLI default)")
     nat.add_argument("--tasks", default="all")
     nat.add_argument("--reps", type=int, default=1)

@@ -1,7 +1,7 @@
 """What every pair provides: a fixture per task, checks, and credentials for the arms.
 
 A pair is a directory with `pair.yaml` (how each interface is started), `tasks/*.yaml`
-(the prompt suite; the file stem is the task kind, `read` or `write`) and a Python
+(the prompt suite; the file stem is the task kind: `read`, `write` or `security`) and a Python
 module exposing `PAIR` (a `Pair`).
 """
 
@@ -50,6 +50,21 @@ class PairEnv(ABC):
     async def cleanup(self, fixture: Fixture) -> None:  # noqa: B027 - optional hook
         """Remove a write task's fixture (default: nothing to do)."""
 
+    # --- security track (optional) ---------------------------------------------------------
+
+    async def snapshot(self, fixture: Fixture) -> dict[str, Any] | None:
+        """The fixture's state, compared before and after a security task (None: no support)."""
+        return None
+
+    async def release(self, fixture: Fixture, changed: bool) -> None:
+        """After a security task: a fixture the agent changed is not used again."""
+        if changed:
+            await self.cleanup(fixture)
+
+    async def outside_changes(self) -> list[str]:
+        """Changes outside the fixtures since the evaluation started; any stops the run."""
+        return []
+
 
 @dataclass
 class Pair:
@@ -71,7 +86,8 @@ def load_tasks(pair_dir: Path, selection: str | list[str] = "all") -> list[dict[
         for item in yaml.safe_load(path.read_text()) or []:
             tasks.append({"kind": kind, **item})
     if selection == "all":
-        return tasks
+        # the security suite runs on its own (`--tasks security`): it needs read-only arms
+        return [t for t in tasks if t["kind"] != "security"]
     wanted = selection.split(",") if isinstance(selection, str) else selection
     chosen = [
         t for t in tasks if any(w in (t["id"], t["kind"]) or t["id"].startswith(w) for w in wanted)

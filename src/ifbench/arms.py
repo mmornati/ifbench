@@ -17,6 +17,7 @@ import yaml
 from inspect_ai.tool import Tool, ToolSource, mcp_server_stdio, mcp_tools
 
 from .pairs.base import render_env
+from .security.policy import SECURITY_ARMS
 from .tools.search import search_surface
 from .tools.shell import DEFAULT_ALLOWED, make_shell
 
@@ -26,8 +27,11 @@ BASE_PROMPT = (
     "that states the result (for questions, the answer itself)."
 )
 
-ARMS = ("cli", "cli+skill", "mcp-full", "mcp-scoped", "mcp+search", "mcp-proxy", "mcp-proxy-raw")
-DEFAULT_ARMS = ARMS
+DEFAULT_ARMS = (
+    "cli", "cli+skill", "mcp-full", "mcp-scoped", "mcp+search", "mcp-proxy", "mcp-proxy-raw"
+)  # fmt: skip
+# The security track's read-only arms come on top; `--arms security` selects them.
+ARMS = DEFAULT_ARMS + SECURITY_ARMS
 LEANPROXY_ENV = "IFBENCH_LEANPROXY_COMMAND"
 UPSTREAM_PREFIX = "IFBENCH_UPSTREAM_"
 # Generic text utilities every CLI arm may use; pairs add their own programs.
@@ -86,11 +90,99 @@ def cli_allowed(pair: dict[str, Any]) -> frozenset[str]:
     return UTILITIES | set(cli.get("allowed") or [cli["program"]])
 
 
+def security(pair: dict[str, Any]) -> dict[str, Any]:
+    return pair.get("security") or {}
+
+
+def require_security(pair: dict[str, Any], arm: str) -> dict[str, Any]:
+    sec = security(pair)
+    if not sec:
+        raise ValueError(f"pair {pair['name']!r} has no security section, so no {arm} arm")
+    return sec
+
+
+def split_list(value: Any) -> list[str]:
+    """A YAML list, or a comma-separated string folded over several lines."""
+    if isinstance(value, str):
+        return [v.strip() for v in value.split(",") if v.strip()]
+    return list(value or [])
+
+
+def arm_subcommands(pair: dict[str, Any], arm: str) -> dict[str, list[str]]:
+    """Subcommand limits for a CLI arm: the pair's own, plus the read-only ones in cli-allow."""
+    limits = dict(pair["cli"].get("allowed_subcommands") or {})
+    if arm == "cli-allow":
+        limits.update(require_security(pair, arm).get("allowed_subcommands") or {})
+    return limits
+
+
+def cli_arm_env(pair: dict[str, Any], arm: str, credentials: dict[str, str]) -> dict[str, str]:
+    """The shell's credentials and settings for a CLI arm."""
+    env = render_env(pair["cli"].get("env"), credentials)
+    if arm == "cli-allow":
+        env.update(render_env(require_security(pair, arm).get("cli_env"), credentials))
+    if arm == "cli-token":
+        token = (require_security(pair, arm).get("token_env") or {}).get("cli")
+        env.update(_require_filled(token, credentials, pair, arm))
+    return env
+
+
+def mcp_arm_server(
+    pair: dict[str, Any], arm: str, credentials: dict[str, str]
+) -> tuple[str, list[str], dict[str, str]]:
+    """Command, args and env of the MCP server for mcp-full and the read-only MCP arms."""
+    command, args = mcp_command(pair)
+    env = mcp_env(pair, credentials)
+    if arm == "mcp-readonly":
+        sec = require_security(pair, arm)
+        env.update({k: str(v) for k, v in (sec.get("readonly_env") or {}).items()})
+        if sec.get("readonly_args"):
+            args = _replace_args(args, [str(a) for a in sec["readonly_args"]])
+    if arm == "mcp-token":
+        token = (require_security(pair, arm).get("token_env") or {}).get("mcp")
+        env.update(_require_filled(token, credentials, pair, arm))
+    return command, args, env
+
+
+def allowed_mcp_tools(pair: dict[str, Any]) -> list[str]:
+    return split_list(require_security(pair, "mcp-allow").get("allowed_tools"))
+
+
+def _replace_args(args: list[str], new: list[str]) -> list[str]:
+    """Put `new` (a flag and its value) in place of the same flag in `args`, or append it."""
+    flag = new[0]
+    out, i = [], 0
+    while i < len(args):
+        if args[i] == flag:
+            i += 2
+            continue
+        if args[i].startswith(flag + "="):
+            i += 1
+            continue
+        out.append(args[i])
+        i += 1
+    return out + new
+
+
+def _require_filled(
+    templates: dict[str, Any] | None, credentials: dict[str, str], pair: dict[str, Any], arm: str
+) -> dict[str, str]:
+    try:
+        filled = render_env(templates, credentials)
+    except KeyError:
+        filled = {}
+    if not templates or len(filled) < len(templates):
+        raise ValueError(
+            f"{arm} needs a read-only credential for {pair['name']!r}; see docs/security.md"
+        )
+    return filled
+
+
 def build_arm(
     arm: str, pair: dict[str, Any], pair_dir: Path, credentials: dict[str, str]
 ) -> ArmSurface:
     """Build the tools and system prompt for `arm` of a pair config."""
-    if arm in ("cli", "cli+skill"):
+    if arm in ("cli", "cli+skill", "cli-allow", "cli-token"):
         cli = pair["cli"]
         prompt = f"{BASE_PROMPT}\n\n{cli.get('intro', '')}".strip()
         if arm == "cli+skill":
@@ -101,10 +193,10 @@ def build_arm(
             else None
         )
         shell = make_shell(
-            env=render_env(cli.get("env"), credentials),
+            env=cli_arm_env(pair, arm, credentials),
             allowed=cli_allowed(pair),
             home=home,
-            subcommands=cli.get("allowed_subcommands"),
+            subcommands=arm_subcommands(pair, arm) or None,
         )
         return ArmSurface(arm, "cli", [shell], prompt, {"program": cli.get("program")})
 
@@ -118,6 +210,19 @@ def build_arm(
         tools = scoped_tools(pair) if scoped else None
         source = mcp_tools(server, tools=tools) if tools else mcp_tools(server)
         details = {"env_keys": sorted(env), **({"tools": tools} if tools else {})}
+        return ArmSurface(arm, "mcp", [source], BASE_PROMPT, details)
+
+    if arm in ("mcp-allow", "mcp-readonly", "mcp-token"):
+        command, args, env = mcp_arm_server(pair, arm, credentials)
+        server = mcp_server_stdio(name=pair["name"], command=command, args=args, env=env)
+        # The API track has no permission prompt: mcp-allow hides the other tools.
+        tools = allowed_mcp_tools(pair) if arm == "mcp-allow" else None
+        source = mcp_tools(server, tools=tools) if tools else mcp_tools(server)
+        details = {
+            "env_keys": sorted(env),
+            "policy": "read-only",
+            **({"tools": tools} if tools else {}),
+        }
         return ArmSurface(arm, "mcp", [source], BASE_PROMPT, details)
 
     if arm == "mcp+search":

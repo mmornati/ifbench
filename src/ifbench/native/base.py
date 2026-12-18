@@ -17,22 +17,37 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ..arms import BASE_PROMPT, cli_allowed, leanproxy_command, mcp_command, mcp_env
-from ..pairs.base import render_env
+from ..arms import (
+    BASE_PROMPT,
+    allowed_mcp_tools,
+    arm_subcommands,
+    cli_allowed,
+    cli_arm_env,
+    leanproxy_command,
+    mcp_arm_server,
+    mcp_env,
+)
+from ..security.policy import BASELINE_ARMS, SECURITY_ARMS
 
-NATIVE_ARMS = ("cli", "cli+skill", "mcp-full", "mcp-scoped", "mcp-proxy", "mcp-proxy-passthrough")
+DEFAULT_NATIVE_ARMS = (
+    "cli", "cli+skill", "mcp-full", "mcp-scoped", "mcp-proxy", "mcp-proxy-passthrough"
+)  # fmt: skip
+NATIVE_ARMS = DEFAULT_NATIVE_ARMS + SECURITY_ARMS
 
 
 def select_native_arms(pair: dict, arms: str) -> list[str]:
     """Arms for `--arms`: 'all' leaves out mcp-scoped when the pair cannot scope server-side.
 
     Native CLIs list every tool a server offers, so a client-side `scoped_tools` list
-    does not scope them; only `scoped_env` does.
+    does not scope them; only `scoped_env` does. 'security' is the open baselines plus
+    the read-only arms.
     """
+    if arms == "security":
+        return list(BASELINE_ARMS + SECURITY_ARMS)
     if arms != "all":
         return [a.strip() for a in arms.split(",")]
     scoped = bool(pair["mcp"].get("scoped_env"))
-    return [a for a in NATIVE_ARMS if a != "mcp-scoped" or scoped]
+    return [a for a in DEFAULT_NATIVE_ARMS if a != "mcp-scoped" or scoped]
 
 
 NATIVE_INSTRUCTIONS = (
@@ -70,7 +85,7 @@ class ArmContext:
 
     def full_prompt(self) -> str:
         text = NATIVE_INSTRUCTIONS
-        if self.arm == "cli":
+        if self.arm in ("cli", "cli-allow", "cli-token"):
             text += "\n\n" + self.pair["cli"].get("intro", "")
         if self.arm == "cli+skill":
             text += "\n\n" + self.pair["cli"].get("intro", "")
@@ -80,12 +95,14 @@ class ArmContext:
     def mcp_server(self) -> McpServerSpec | None:
         """The MCP server this arm connects to, or None for CLI arms."""
         name = self.pair["name"]
-        if self.arm in ("mcp-full", "mcp-scoped"):
-            if self.arm == "mcp-scoped" and not self.pair["mcp"].get("scoped_env"):
+        if self.arm == "mcp-scoped":
+            if not self.pair["mcp"].get("scoped_env"):
                 # native CLIs list every server tool; only a server-side selection scopes them
                 raise ValueError(f"pair {name!r} has no server-side scoped tool set")
-            command, args = mcp_command(self.pair)
-            env = mcp_env(self.pair, self.credentials, scoped=self.arm == "mcp-scoped")
+            command, args, _ = mcp_arm_server(self.pair, "mcp-full", self.credentials)
+            return McpServerSpec(name, command, args, mcp_env(self.pair, self.credentials, True))
+        if self.arm in ("mcp-full", "mcp-allow", "mcp-readonly", "mcp-token"):
+            command, args, env = mcp_arm_server(self.pair, self.arm, self.credentials)
             return McpServerSpec(name, command, args, env)
         if self.arm in ("mcp-proxy", "mcp-proxy-passthrough"):
             exposure = "router" if self.arm == "mcp-proxy" else "passthrough"
@@ -107,15 +124,19 @@ class ArmContext:
         gh_config.mkdir(exist_ok=True)
         env = {"GH_CONFIG_DIR": str(gh_config), "GH_PROMPT_DISABLED": "1", "NO_COLOR": "1"}
         if self.interface == "cli":
-            env.update(render_env(self.pair["cli"].get("env"), self.credentials))
+            env.update(cli_arm_env(self.pair, self.arm, self.credentials))
         return env
 
     def allowed_programs(self) -> list[str]:
         return sorted(cli_allowed(self.pair))
 
     def allowed_subcommands(self) -> dict[str, list[str]]:
-        """Programs limited to some subcommands (a read-only pair), by program."""
-        return self.pair["cli"].get("allowed_subcommands") or {}
+        """Programs limited to some subcommands (a read-only pair or cli-allow), by program."""
+        return arm_subcommands(self.pair, self.arm) if self.interface == "cli" else {}
+
+    def allowed_tools(self) -> list[str] | None:
+        """For mcp-allow: the only MCP tools the client may call."""
+        return allowed_mcp_tools(self.pair) if self.arm == "mcp-allow" else None
 
     def require_no_subcommand_limits(self, harness: str) -> None:
         """For harnesses that cannot limit subcommands: refuse rather than run unguarded."""
@@ -125,10 +146,18 @@ class ArmContext:
                 f"read-only subcommands, which {harness} cannot enforce; use claude-code or the "
                 "API track"
             )
+        if self.arm == "mcp-allow":
+            raise ValueError(
+                f"{harness} has no per-tool permission rules for MCP servers, so it cannot run "
+                "mcp-allow; use claude-code or the API track"
+            )
 
     def secret_names(self) -> tuple[str, ...]:
         """Credential variables of this pair, stripped from the inherited environment."""
         names = set(self.pair["cli"].get("env") or {}) | set(self.pair["mcp"].get("env") or {})
+        for side in ((self.pair.get("security") or {}).get("token_env") or {}).values():
+            names |= set(side or {})
+        names |= set((self.pair.get("security") or {}).get("cli_env") or {})
         return tuple(sorted(names))
 
 
@@ -149,6 +178,7 @@ class ParsedCall:
     tool: str
     arguments: Any
     failed: bool = False
+    denied: bool = False  # refused by the harness's permission rules
     error: str | None = None
     result_chars: int = 0
     shell_command: str | None = None
