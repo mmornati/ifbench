@@ -19,7 +19,13 @@ PAIR = load_pair()
 
 def ctx(tmp_path, arm):
     return ArmContext(
-        arm, PAIR, PAIR_DIR, {"token": "tok"}, tmp_path, "Count the bugs in o/r.", "m"
+        arm,
+        PAIR,
+        PAIR_DIR,
+        {"token": "tok", "ro_token": "ro"},
+        tmp_path,
+        "Count the bugs in o/r.",
+        "m",
     )
 
 
@@ -71,6 +77,11 @@ def test_every_native_arm_builds(tmp_path):
         d = tmp_path / str(i)
         d.mkdir()
         for harness in (ClaudeCode(), Codex(), Antigravity()):
+            if arm in ("cli-allow", "mcp-allow") and harness.name != "claude-code":
+                # only Claude Code has per-command and per-tool permission rules
+                with pytest.raises(ValueError):
+                    harness.invocation(ctx(d, arm))
+                continue
             harness.invocation(ctx(d, arm))
 
 

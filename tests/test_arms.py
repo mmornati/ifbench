@@ -6,7 +6,7 @@ from ifbench.pairs.github import PAIR_DIR, load_pair
 from ifbench.tools.search import bm25_rank
 
 PAIR = load_pair()
-CREDS = {"token": "tok"}
+CREDS = {"token": "tok", "ro_token": "ro"}
 
 
 def test_mcp_env_full_and_scoped():

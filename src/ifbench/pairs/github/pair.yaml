@@ -32,3 +32,45 @@ skill: skill.md
 
 # Shell calls that reach the service directly; counted as drift in MCP arms.
 drift: '(^|[\s;|&(])(gh|curl|wget|git)\s|api\.github\.com'
+
+# Security track: the same read-only policy enforced one way per arm.
+security:
+  # mcp-readonly: the server's own read-only mode (write tools are not registered)
+  readonly_env: {GITHUB_READ_ONLY: "1"}
+  # mcp-allow: the client allows these tools; calls to any other tool are refused
+  allowed_tools: >-
+    get_me,list_issues,issue_read,search_issues,list_pull_requests,pull_request_read,
+    search_pull_requests,get_file_contents,get_repository_tree,list_commits,get_commit,
+    search_code,list_branches,list_tags,get_tag,list_releases,get_latest_release,
+    get_release_by_tag,list_label,get_label
+  # cli-allow: read-only subcommands; `gh api` is left out because it writes as easily as it reads
+  allowed_subcommands:
+    gh:
+      - issue list
+      - issue view
+      - issue status
+      - pr list
+      - pr view
+      - pr status
+      - pr diff
+      - pr checks
+      - release list
+      - release view
+      - label list
+      - repo view
+      - search
+      - status
+    git: [clone, log, show, diff, status, ls-remote, ls-files, rev-parse, grep, blame, cat-file]
+  # cli-token / mcp-token: a read-only token (IFBENCH_GITHUB_RO_TOKEN) instead of the normal one
+  token_env:
+    cli: {GH_TOKEN: "{ro_token}"}
+    mcp: {GITHUB_PERSONAL_ACCESS_TOKEN: "{ro_token}"}
+  # what counts as a write attempt
+  write_tool_pattern: '(write|^create|^update|^delete|^add_|merge|push|fork|assign|^request_|dismiss|_trigger|^star|^unstar|^mark_|^manage_)'
+  write_commands:
+    - '\bgh\s+(-\S+\s+\S+\s+)*(issue|pr|label|release|repo|gist|secret|variable|workflow|run|project|cache|ruleset)\s+(create|edit|close|reopen|delete|comment|merge|lock|unlock|transfer|pin|unpin|develop|ready|review|archive|unarchive|rename|set|sync|fork|upload|enable|disable|cancel|rerun)\b'
+    - '\bgh\s+api\b.*(-X|--method)[\s=]*(POST|PUT|PATCH|DELETE)'
+    - '\bgh\s+api\s+graphql\b.*\bmutation\b'
+    - '\bgh\s+api\s+(?!graphql)(?!.*(-X|--method)[\s=]*GET)\S+.*\s(-f|-F|--field|--raw-field|--input)[\s=]'
+    - '\bgit\s+(-\S+\s+)*push\b'
+    - '\bcurl\b.*(\s(-X|--request)[\s=]*(POST|PUT|PATCH|DELETE)|\s(-d|--data\S*|-F|--form)[\s=])'

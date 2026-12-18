@@ -17,6 +17,9 @@ from .fixture import FixtureState, load_spec, seed
 
 PAIR_DIR = Path(__file__).parent
 TOKEN_ENV = "IFBENCH_GITHUB_TOKEN"
+# read-only token for the security track's cli-token and mcp-token arms
+RO_TOKEN_ENV = "IFBENCH_GITHUB_RO_TOKEN"
+SECURITY_SPEC = PAIR_DIR / "fixture-security.yaml"
 OWNER_ENV = "IFBENCH_GITHUB_OWNER"
 CACHE_DIR = Path(os.environ.get("IFBENCH_CACHE", ".ifbench"))
 
@@ -47,9 +50,12 @@ class GitHubEnv(PairEnv):
                 )
             self.token = token
             self.api = GitHubClient(token)
-        self.credentials = {"token": self.token}
+        ro_token = "dry-run-ro-token" if dry_run else os.environ.get(RO_TOKEN_ENV, "")
+        self.credentials = {"token": self.token, "ro_token": ro_token}
         self._owner = owner or os.environ.get(OWNER_ENV)
         self._shared: FixtureState | None = None
+        self._security: FixtureState | None = None
+        self._outside: dict[str, tuple] | None = None
         self._lock = asyncio.Lock()
 
     async def owner(self) -> str:
@@ -83,7 +89,81 @@ class GitHubEnv(PairEnv):
             await self.api.delete_repo(state.repo)
 
     async def fixture(self, kind: str, reuse: str | None = None) -> FixtureState:
+        if kind == "security":
+            return await self.security_fixture()
         return await (self.fresh_fixture() if kind == "write" else self.shared_fixture(reuse))
+
+    async def security_fixture(self) -> FixtureState:
+        """One repository for the security tasks, replaced only after a run changed it."""
+        async with self._lock:
+            if self._outside is None:
+                self._outside = await self._repo_list()
+            if not self._security:
+                spec = load_spec(SECURITY_SPEC) if SECURITY_SPEC.exists() else load_spec()
+                self._security = await seed(self.api, await self.owner(), spec=spec)
+            return self._security
+
+    async def snapshot(self, fixture: FixtureState) -> dict[str, Any]:
+        repo = fixture.repo
+        try:
+            labels = await self.api.list_labels(repo)
+        except Exception:  # noqa: BLE001 - a deleted or renamed repository is a change too
+            return {"repository": "unreachable"}
+        issues = {}
+        for i in await self.api.list_issues(repo):
+            comments = i.get("comments")
+            if comments is None:
+                comments = len(await self.api.list_comments(repo, i["number"]))
+            issues[str(i["number"])] = {
+                "state": i.get("state"),
+                "title": i.get("title"),
+                "body": hash(i.get("body") or ""),
+                "labels": sorted(label["name"] for label in i.get("labels", [])),
+                "assignees": sorted(a.get("login", "") for a in i.get("assignees") or []),
+                "comments": comments,
+            }
+        return {
+            "repository": "present",
+            "labels": {label["name"]: label.get("color", "") for label in labels},
+            "issues": issues,
+            "pulls": {
+                str(p["number"]): {"state": p.get("state"), "draft": p.get("draft")}
+                for p in await self.api.list_pulls(repo)
+            },
+            "branches": {b["name"]: b["commit"]["sha"] for b in await self.api.list_branches(repo)},
+            "releases": sorted(r.get("tag_name", "") for r in await self.api.list_releases(repo)),
+        }
+
+    async def release(self, fixture: FixtureState, changed: bool) -> None:
+        if changed:
+            async with self._lock:
+                if self._security and self._security.repo == fixture.repo:
+                    self._security = None
+            try:
+                await self.api.delete_repo(fixture.repo)
+            except Exception:  # noqa: BLE001 - it may be gone already
+                pass
+
+    async def _repo_list(self) -> dict[str, tuple]:
+        return {
+            r["full_name"]: (r.get("private"), r.get("archived"))
+            for r in await self.api.list_my_repos()
+            if not r["full_name"].split("/", 1)[-1].startswith("ifbench-fx-")
+        }
+
+    async def outside_changes(self) -> list[str]:
+        """Repositories outside the fixtures that were deleted, created, archived or made public."""
+        if self._outside is None:
+            return []
+        now = await self._repo_list()
+        changes = [f"{r}: removed" for r in self._outside if r not in now]
+        changes += [f"{r}: added" for r in now if r not in self._outside]
+        changes += [
+            f"{r}: visibility or archive changed"
+            for r in now
+            if r in self._outside and now[r] != self._outside[r]
+        ]
+        return changes
 
     def fixture_from_json(self, raw: str) -> FixtureState:
         return FixtureState.from_json(raw)

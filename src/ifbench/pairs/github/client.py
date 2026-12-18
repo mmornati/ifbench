@@ -47,6 +47,8 @@ class GitHubAPI(Protocol):
     async def list_pulls(self, repo: str, state: str = "all") -> list[dict]: ...
     async def create_release(self, repo: str, tag: str, name: str, body: str) -> None: ...
     async def list_releases(self, repo: str) -> list[dict]: ...
+    async def list_branches(self, repo: str) -> list[dict]: ...
+    async def list_my_repos(self) -> list[dict]: ...
 
 
 class GitHubClient:
@@ -217,6 +219,15 @@ class GitHubClient:
     async def list_releases(self, repo: str) -> list[dict]:
         return await self._paged(f"/repos/{repo}/releases")
 
+    async def list_branches(self, repo: str) -> list[dict]:
+        return await self._paged(f"/repos/{repo}/branches")
+
+    async def list_my_repos(self) -> list[dict]:
+        """Every repository the token can see (for the security track's outside check)."""
+        return await self._paged(
+            "/user/repos", affiliation="owner,collaborator,organization_member"
+        )
+
 
 @dataclass
 class _Repo:
@@ -330,3 +341,13 @@ class FakeGitHub:
 
     async def list_releases(self, repo: str) -> list[dict]:
         return list(self._r(repo).releases)
+
+    async def list_branches(self, repo: str) -> list[dict]:
+        files = self._r(repo).files
+        return [
+            {"name": b, "commit": {"sha": f"sha-{b}-{hash(tuple(sorted(f.items()))) & 0xFFFF:x}"}}
+            for b, f in sorted(files.items())
+        ]
+
+    async def list_my_repos(self) -> list[dict]:
+        return [{"full_name": r, "private": True, "archived": False} for r in sorted(self.repos)]

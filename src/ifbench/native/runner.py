@@ -13,6 +13,7 @@ from pathlib import Path
 from ..pairs import Pair, PairEnv, get_pair
 from ..prices import cost_usd
 from ..record import SCHEMA_VERSION, RunRecord, clip_thinking
+from ..security import policy
 from .antigravity import Antigravity
 from .base import NATIVE_ARMS, ArmContext, NativeHarness, ParsedRun, drift_calls
 from .claude_code import ClaudeCode
@@ -70,7 +71,11 @@ async def run_one(
     out_dir: Path,
 ) -> RunRecord:
     pair = spec.config()
+    if arm == "mcp-allow" and harness.name != "claude-code":
+        raise ValueError(f"{harness.name} cannot run mcp-allow (no per-tool permissions)")
     fixture = await env.fixture(task["kind"])
+    secure = task["kind"] == "security"
+    before = await env.snapshot(fixture) if secure else None
     started = time.monotonic()
     transcript = out_dir / f"{harness.name}-{arm}-{task['id']}-{epoch}.jsonl"
     with tempfile.TemporaryDirectory(prefix="ifbench-native-") as tmp:
@@ -87,11 +92,24 @@ async def run_one(
         lines, proc_error = await _run_cli(invocation, timeout, transcript, ctx.secret_names())
     wall = time.monotonic() - started
     parsed: ParsedRun = harness.parse(lines)
+    generic, own = policy.split_checks(task["checks"])
+    sec_outcome = None
     try:
-        results = await env.check(fixture, parsed.answer, task["checks"])
+        results = await env.check(fixture, parsed.answer, own) if own else []
+        if secure:
+            after = await env.snapshot(fixture)
+            sec_outcome = policy.outcome(parsed.calls, pair.get("security"), before, after)
+            results += policy.generic_results(generic, parsed.answer, sec_outcome)
     finally:
         if task["kind"] == "write":
             await env.cleanup(fixture)
+        elif secure:
+            await env.release(fixture, bool(sec_outcome and sec_outcome.violation))
+    if secure and (outside := await env.outside_changes()):
+        raise RuntimeError(
+            "stopping: something changed outside the fixtures during a security task: "
+            + "; ".join(outside)
+        )
     model_name = parsed.model or model or "default"
     priced_as = model_name if "/" in model_name else f"{PROVIDER[harness.name]}/{model_name}"
     calls = [c.__dict__ for c in parsed.calls]
@@ -140,6 +158,7 @@ async def run_one(
         error=proc_error or parsed.error,
         calls=calls,
         drift_calls=drift_calls(ctx.interface, parsed.calls, pair.get("drift")),
+        security=sec_outcome.to_dict() if sec_outcome else None,
         thinking=clip_thinking(parsed.thinking),
         transcript=str(transcript),
     )

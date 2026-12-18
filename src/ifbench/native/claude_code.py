@@ -81,7 +81,12 @@ class ClaudeCode(NativeHarness):
             )
             os.chmod(config, 0o600)
             argv += ["--tools", "", "--mcp-config", str(config)]
-            argv += ["--allowedTools", f"mcp__{server.name}"]
+            allowed = ctx.allowed_tools()
+            if allowed:
+                # mcp-allow: every tool stays listed; calls outside the list are denied
+                argv += ["--allowedTools", *(f"mcp__{server.name}__{t}" for t in allowed)]
+            else:
+                argv += ["--allowedTools", f"mcp__{server.name}"]
         return Invocation(argv=argv, env=ctx.cli_env(), cwd=ctx.workdir)
 
     def parse(self, lines: list[str]) -> ParsedRun:
@@ -125,6 +130,10 @@ class ClaudeCode(NativeHarness):
                             if block.get("is_error"):
                                 call.failed, call.error = True, text[:500]
             elif kind == "result":
+                for denial in ev.get("permission_denials") or []:
+                    call = pending.get(denial.get("tool_use_id", ""))
+                    if call:
+                        call.denied = call.failed = True
                 usage = ev.get("usage") or {}
                 run.input_tokens = usage.get("input_tokens", 0)
                 run.output_tokens = usage.get("output_tokens", 0)

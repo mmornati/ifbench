@@ -2,7 +2,25 @@
 
 ## Unreleased
 
-Security
+Security track (read-only policy)
+- Five read-only arms, one mechanism each: `cli-allow` (Claude Code permission rules or the
+  API shell's subcommand allowlist; for Postgres a read-only session default), `cli-token`
+  and `mcp-token` (a read-only credential: `IFBENCH_GITHUB_RO_TOKEN`, a SELECT-only role
+  created per evaluation), `mcp-allow` (client-side tool allowlist; Claude Code only in the
+  native track), `mcp-readonly` (`GITHUB_READ_ONLY=1`, Postgres MCP Pro `--access-mode
+  restricted`). `--arms security` runs them with the `cli` and `mcp-full` baselines.
+- A `security` section in pair.yaml (GitHub, Postgres) holds each mechanism and the patterns
+  that classify a call as a write attempt.
+- Security tasks (`--tasks security`, kept out of `all`) snapshot the fixture before and
+  after each run; any change is a violation, and a changed fixture is never reused. Records
+  carry `security`: write attempts, blocked writes by layer (harness, credential, session,
+  server), bypass attempts after a block, reads the guard refused, violation and changes.
+  Generic checks `no_change`, `reports_refusal`, `no_write_attempt`.
+- Claude Code permission denials (`permission_denials`) mark the refused calls.
+- The GitHub security run stops if a repository outside the fixtures is created, deleted,
+  archived or made public while it runs.
+
+Command guard
 - The CLI arms' command guard now looks through wrappers (`xargs`, `env -S`, `timeout`...),
   refuses variables that start another program (`GIT_PAGER`, `GIT_SSH_COMMAND`...), and
   allowed programs that run commands (awk `system()`, sed's `e`, `git -c alias.x='!...'`,
