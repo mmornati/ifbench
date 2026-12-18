@@ -31,7 +31,9 @@ DEFAULT_ARMS = ARMS
 LEANPROXY_ENV = "IFBENCH_LEANPROXY_COMMAND"
 UPSTREAM_PREFIX = "IFBENCH_UPSTREAM_"
 # Generic text utilities every CLI arm may use; pairs add their own programs.
-UTILITIES = DEFAULT_ALLOWED - {"gh", "git", "base64"}
+# xargs and env are left out: both run any program named in their arguments, which
+# a prefix rule such as Claude Code's `Bash(env:*)` cannot see through.
+UTILITIES = DEFAULT_ALLOWED - {"gh", "git", "base64", "xargs", "env"}
 
 
 @dataclass
