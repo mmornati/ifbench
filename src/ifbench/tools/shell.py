@@ -8,10 +8,17 @@ from __future__ import annotations
 
 import asyncio
 import os
-import shlex
 import tempfile
 
 from inspect_ai.tool import Tool, ToolError, tool
+
+from .guard import (  # noqa: F401 - re-exported for callers and tests
+    check_allowed,
+    check_subcommands,
+    first_words,
+    simple_commands,
+    subcommand_allowed,
+)
 
 DEFAULT_ALLOWED = frozenset(
     {
@@ -22,96 +29,6 @@ DEFAULT_ALLOWED = frozenset(
 )  # fmt: skip
 
 EXIT_MARKER = "[exit code: "
-_SPLIT = ("|", "||", "&&", ";", "&", "(", ")", "$(", "`")
-
-
-def first_words(command: str) -> list[str]:
-    """Return the program name of every simple command in a shell line."""
-    try:
-        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
-        lexer.whitespace_split = True
-        tokens = list(lexer)
-    except ValueError as exc:
-        raise ToolError(f"could not parse command: {exc}") from exc
-    programs, expect = [], True
-    for tok in tokens:
-        if tok in _SPLIT or set(tok) <= set("|&;()"):
-            expect = True
-            continue
-        if expect:
-            if "=" in tok and not tok.startswith("=") and tok.split("=", 1)[0].isidentifier():
-                continue  # VAR=value prefix
-            programs.append(os.path.basename(tok))
-            expect = False
-    # command substitution: look for $( ... ) and backticks
-    for inner in _substitutions(command):
-        programs.extend(first_words(inner))
-    return programs
-
-
-def _substitutions(command: str) -> list[str]:
-    out, i = [], 0
-    while (start := command.find("$(", i)) != -1:
-        depth, j = 1, start + 2
-        while j < len(command) and depth:
-            depth += {"(": 1, ")": -1}.get(command[j], 0)
-            j += 1
-        out.append(command[start + 2 : j - 1])
-        i = j
-    return out
-
-
-def simple_commands(command: str) -> list[list[str]]:
-    """Split a shell line into the token lists of its simple commands."""
-    try:
-        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
-        lexer.whitespace_split = True
-        tokens = list(lexer)
-    except ValueError as exc:
-        raise ToolError(f"could not parse command: {exc}") from exc
-    out: list[list[str]] = [[]]
-    for tok in tokens:
-        if tok in _SPLIT or set(tok) <= set("|&;()"):
-            out.append([])
-        elif out[-1] or not ("=" in tok and tok.split("=", 1)[0].isidentifier()):
-            out[-1].append(tok)
-    for inner in _substitutions(command):
-        out.extend(simple_commands(inner))
-    return [c for c in out if c]
-
-
-def subcommand_allowed(args: list[str], prefixes: list[str]) -> bool:
-    """`args` (after the program) start with an allowed subcommand, or ask for help."""
-    if any(a in ("--help", "-h", "help") for a in args) or not args:
-        return True
-    words = [a for a in args if not a.startswith("-")]
-
-    def starts(prefix: str) -> bool:
-        return words[: len(prefix.split())] == prefix.split()
-
-    if any(starts(p[1:]) for p in prefixes if p.startswith("!")):
-        return False
-    return any(starts(p) for p in prefixes if not p.startswith("!"))
-
-
-def check_subcommands(command: str, subcommands: dict[str, list[str]]) -> None:
-    for argv in simple_commands(command):
-        program = os.path.basename(argv[0])
-        if program in subcommands and not subcommand_allowed(argv[1:], subcommands[program]):
-            allowed = ", ".join(f"{program} {p}" for p in subcommands[program] if p[0] != "!")
-            raise ToolError(
-                f"`{program} {' '.join(argv[1:3])}` is not allowed in this benchmark "
-                f"(read-only). Allowed: {allowed}"
-            )
-
-
-def check_allowed(command: str, allowed: frozenset[str]) -> None:
-    blocked = [p for p in first_words(command) if p not in allowed]
-    if blocked:
-        raise ToolError(
-            f"command(s) not allowed in this benchmark: {', '.join(sorted(set(blocked)))}. "
-            f"Allowed: {', '.join(sorted(allowed))}"
-        )
 
 
 def make_shell(

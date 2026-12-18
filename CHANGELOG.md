@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+Security
+- The CLI arms' command guard now looks through wrappers (`xargs`, `env -S`, `timeout`...),
+  refuses variables that start another program (`GIT_PAGER`, `GIT_SSH_COMMAND`...), and
+  allowed programs that run commands (awk `system()`, sed's `e`, `git -c alias.x='!...'`,
+  `gh alias --shell`, `gh extension`, psql `\!` and `COPY ... TO PROGRAM`). Before, 20 of the
+  30 escapes in the new battery got through, including `echo 1 | xargs gccli activity delete`
+  past Garmin's read-only subcommands on the API track.
+- `xargs` and `env` are no longer allowed utilities; the Claude Code harness also denies
+  `gh alias`, `gh extension`, `gh config set`, `git -c` and `git config`.
+- `ifbench guard-check` replays the battery (`src/ifbench/security/bypasses.yaml`) and prints
+  what the guard blocks, what it lets through by design, and its known holes.
+
 ## 0.1.0 (2026-12-17)
 
 First release: five MCP vs CLI pairs, two tracks, published results and a website.

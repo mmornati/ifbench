@@ -245,6 +245,19 @@ def _cmd_tasks(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_guard_check(args: argparse.Namespace) -> int:
+    from .security.bypasses import render, run_cases
+
+    results = run_cases()
+    if args.pair:
+        results = [r for r in results if r.case["pair"] == args.pair]
+    text = render(results)
+    if args.out:
+        Path(args.out).write_text(text)
+    print(text, end="")
+    return 0 if all(r.ok for r in results) else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="ifbench", description=__doc__)
     p.add_argument("--version", action="version", version=f"ifbench {__version__}")
@@ -320,6 +333,13 @@ def build_parser() -> argparse.ArgumentParser:
     exp.add_argument("logs", nargs="+")
     exp.add_argument("--out", required=True)
     exp.set_defaults(fn=_cmd_export)
+
+    guard = sub.add_parser(
+        "guard-check", help="replay known command-guard bypasses against the CLI arms' guard"
+    )
+    guard.add_argument("--pair", help="only this pair's cases")
+    guard.add_argument("--out", help="also write the Markdown table here")
+    guard.set_defaults(fn=_cmd_guard_check)
 
     tasks = sub.add_parser("tasks", help="list tasks")
     tasks.add_argument("--pair", default="github")

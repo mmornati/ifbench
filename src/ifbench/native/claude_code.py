@@ -18,6 +18,14 @@ from .base import (
 # CLI arms may run only the pair's allowed programs without a permission prompt.
 # Anything else is denied (permission mode dontAsk), so the agent cannot touch the machine.
 
+# Subcommands of allowed programs that run other commands; denied whenever the program
+# is allowed. Escapes a prefix rule cannot express (awk system(), sed's e flag, psql's
+# \!) are listed as known holes by `ifbench guard-check`.
+EXEC_ESCAPES = {
+    "gh": ["alias", "extension", "ext", "config set"],
+    "git": ["-c", "config", "--config-env"],
+}
+
 
 class ClaudeCode(NativeHarness):
     name = "claude-code"
@@ -50,6 +58,8 @@ class ClaudeCode(NativeHarness):
                 rules += [f"Bash({program} {s}:*)" for s in prefixes if not s.startswith("!")]
                 rules += [f"Bash({program} --help)", f"Bash({program} help:*)"]
                 denied += [f"Bash({program} {s[1:]}:*)" for s in prefixes if s.startswith("!")]
+            for program in ctx.allowed_programs():
+                denied += [f"Bash({program} {s}:*)" for s in EXEC_ESCAPES.get(program, [])]
             argv += ["--allowedTools", *rules]
             if denied:
                 argv += ["--disallowedTools", *denied]
