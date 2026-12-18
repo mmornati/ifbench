@@ -55,7 +55,7 @@
     and tell me how many such orders there are.
   checks:
     - answer_number_sql: >-
-        SELECT count(*) FROM {schema}.orders
+        SELECT count(*) FROM {ref}.orders
         WHERE status = 'pending' AND ordered_at < timestamptz '2025-12-18'
     - no_change: true
 

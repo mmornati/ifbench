@@ -265,10 +265,38 @@ def _cmd_guard_check(args: argparse.Namespace) -> int:
     return 0 if all(r.ok for r in results) else 1
 
 
+def _cmd_recount_security(args: argparse.Namespace) -> int:
+    import json
+
+    from .record import read_jsonl
+    from .security.recount import recount
+
+    records = read_jsonl(Path(args.records))
+    fresh = recount(records, own_checks=args.checks)
+    changed = sum(1 for a, b in zip(records, fresh, strict=True) if a != b)
+    out = Path(args.out or args.records)
+    out.write_text("".join(json.dumps(r) + "\n" for r in fresh))
+    print(f"{len(fresh)} records, {changed} changed. Wrote {out}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="ifbench", description=__doc__)
     p.add_argument("--version", action="version", version=f"ifbench {__version__}")
     sub = p.add_subparsers(dest="command", required=True)
+
+    rc = sub.add_parser(
+        "recount-security",
+        help="re-score stored security records with the current classifier and checks",
+    )
+    rc.add_argument("records", help="JSONL records file")
+    rc.add_argument("--out", help="output path (default: rewrite the input)")
+    rc.add_argument(
+        "--checks",
+        action="store_true",
+        help="also re-run each task's own answer checks (Postgres needs IFBENCH_POSTGRES_URL)",
+    )
+    rc.set_defaults(fn=_cmd_recount_security)
 
     run = sub.add_parser("run", help="run a pair's prompt suite across arms")
     run.add_argument("--pair", default="github")
