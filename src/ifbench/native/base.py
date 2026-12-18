@@ -173,6 +173,9 @@ class Invocation:
     )  # fmt: skip
 
 
+RESULT_HEAD = 600
+
+
 @dataclass
 class ParsedCall:
     tool: str
@@ -181,6 +184,9 @@ class ParsedCall:
     denied: bool = False  # refused by the harness's permission rules
     error: str | None = None
     result_chars: int = 0
+    # first characters of the output: a refusal can come back as normal output
+    # (psql prints "ERROR: permission denied" and exits 0 after a later command)
+    result_head: str | None = None
     shell_command: str | None = None
     mcp: bool = False
 

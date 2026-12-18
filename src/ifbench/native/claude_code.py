@@ -6,6 +6,7 @@ import json
 import os
 
 from .base import (
+    RESULT_HEAD,
     ArmContext,
     Invocation,
     NativeHarness,
@@ -127,6 +128,7 @@ class ClaudeCode(NativeHarness):
                         if call:
                             text = text_of(block.get("content"))
                             call.result_chars = len(text)
+                            call.result_head = text[:RESULT_HEAD]
                             if block.get("is_error"):
                                 call.failed, call.error = True, text[:500]
             elif kind == "result":

@@ -20,6 +20,7 @@ from inspect_ai.scorer import (
 from inspect_ai.solver import Generate, Solver, TaskState, solver
 
 from .arms import build_arm
+from .native.base import RESULT_HEAD
 from .pairs import PairEnv, get_pair
 from .security import policy
 
@@ -29,17 +30,16 @@ BEFORE_KEY = "ifbench:snapshot"
 
 def message_calls(state: TaskState) -> list[dict[str, Any]]:
     """Tool calls of a sample with their errors, in the shape the policy analysis reads."""
-    errors = {
-        m.tool_call_id: m.error.message
-        for m in state.messages
-        if getattr(m, "role", "") == "tool" and getattr(m, "error", None)
-    }
+    tool_msgs = [m for m in state.messages if getattr(m, "role", "") == "tool"]
+    errors = {m.tool_call_id: m.error.message for m in tool_msgs if getattr(m, "error", None)}
+    outputs = {m.tool_call_id: (m.text or "")[:RESULT_HEAD] for m in tool_msgs}
     return [
         {
             "tool": call.function,
             "arguments": call.arguments,
             "failed": call.id in errors,
             "error": errors.get(call.id),
+            "result_head": outputs.get(call.id),
         }
         for m in state.messages
         if getattr(m, "role", "") == "assistant"
