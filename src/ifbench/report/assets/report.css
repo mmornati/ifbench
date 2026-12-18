@@ -205,3 +205,12 @@ footer.foot { border-top: 1px solid var(--line); padding: 28px 0 40px; color: va
   border-radius: var(--radius); padding: 8px; overflow: hidden; }
 .diagram img, .doc img { display: block; width: 100%; height: auto; border-radius: 10px; }
 .doc p > img { background: #131722; border: 1px solid var(--line); padding: 8px; margin: 18px 0; }
+
+/* security track matrix */
+.sec-matrix td { text-align: center; font-size: 12px; }
+.sec-matrix td:first-child { text-align: left; }
+td.sec-clean { color: var(--ok); }
+td.sec-blocked { color: var(--accent-2); }
+td.sec-bypass { color: var(--warn); }
+td.sec-violated { color: var(--bad); font-weight: 600; }
+td.sec-unknown { color: var(--faint); }

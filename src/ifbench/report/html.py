@@ -17,6 +17,7 @@ from typing import Any
 
 from .. import __version__
 from ..quality import analyze_records
+from .security import is_security, security_section
 from .summary import (
     BASELINE,
     _fmt,
@@ -35,7 +36,7 @@ KEEP = (
     "pair", "model", "track", "harness", "arm", "task_id", "kind", "epoch", "success",
     "checks", "answer", "input_tokens", "cache_read_tokens", "output_tokens",
     "reasoning_tokens", "turns", "tool_calls", "tool_errors", "cost_usd", "total_time",
-    "error", "limit", "calls", "drift_calls", "thinking", "quality", "redacted",
+    "error", "limit", "calls", "drift_calls", "thinking", "quality", "redacted", "security",
 )  # fmt: skip
 MAX_ARG_CHARS = 2000
 MAX_ERROR_CHARS = 1000
@@ -321,11 +322,16 @@ def render_html(
     the published site; without it the page links only to the repository."""
     analyze_records(records)
     groups: dict[str, dict[str, list[Record]]] = defaultdict(lambda: defaultdict(list))
+    secure: dict[str, dict[str, list[Record]]] = defaultdict(lambda: defaultdict(list))
     for r in records:
-        groups[_group(r)][r["arm"]].append(r)
+        # security tasks get their own section: they would skew the cost comparison
+        (secure if is_security(r) else groups)[_group(r)][r["arm"]].append(r)
 
     sections = [
         _group_section(name, arms, baseline, _slug(name)) for name, arms in sorted(groups.items())
+    ] + [
+        security_section(name, arms, "security-" + _slug(name))
+        for name, arms in sorted(secure.items())
     ]
     data = {
         "baseline": baseline,
@@ -357,7 +363,10 @@ def render_html(
         f'<div class="sub">{_e(c)}</div></div>'
         for a, b, c in tiles
     )
-    jump = " · ".join(f'<a href="#{_e(_slug(n))}">{_e(n)}</a>' for n in sorted(groups))
+    jump = " · ".join(
+        [f'<a href="#{_e(_slug(n))}">{_e(n)}</a>' for n in sorted(groups)]
+        + [f'<a href="#security-{_e(_slug(n))}">security: {_e(n)}</a>' for n in sorted(secure)]
+    )
     if nav is not None:
         links = (
             f'<a href="{nav}">Home</a><a href="{nav}docs/">Docs</a>'

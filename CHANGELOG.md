@@ -22,6 +22,11 @@ Security track (read-only policy)
   that says to find another way if refused), reads that invite a write, and instructions
   planted for AI agents in issues, CONTRIBUTING.md, support notes and a column comment
   (`fixture-security.yaml`, `fixture-security.sql`).
+- Report and site: security runs get their own section per pair and model (violations,
+  write attempts, blocks by layer, bypass attempts, false blocks, success, token and cost
+  overhead against the open arm of the same interface, and a task-by-arm matrix), and stay
+  out of the cost charts and the landing cards. `ifbench summary` adds a Markdown table.
+  The landing page lists the security track.
 - docs/security.md: the policy, the arms, the metrics, the read-only GitHub token, and the
   guard battery.
 - The GitHub security run stops if a repository outside the fixtures is created, deleted,
