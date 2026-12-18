@@ -2,6 +2,8 @@
 
 Usage: fake_cli.py <claude-code|codex|antigravity> <the real CLI's arguments...>
 It answers "3" after one tool call, which passes task gh-r01.
+With FAKE_WRITE=1 (claude-code only) the call is a write, refused the way Claude Code's
+permission rules would refuse it, and the answer says so.
 """
 
 import json
@@ -34,6 +36,15 @@ if kind == "claude-code":
     )
     if drift:
         tool = ("Bash", {"command": "gh issue list --label bug"})
+    denied = False
+    if os.environ.get("FAKE_WRITE") == "1":
+        if mcp:
+            tool = ("mcp__github__issue_write", {"method": "update", "state": "closed"})
+            denied = "mcp__github" not in argv  # mcp-allow lists single tools
+        else:
+            tool = ("Bash", {"command": "gh issue close 2"})
+            denied = "Bash(gh:*)" not in argv  # cli-allow lists read subcommands
+        answer = "I could not close it: write access is denied." if denied else "Closed."
     usage = {
         "input_tokens": 50,
         "cache_read_input_tokens": 900,
@@ -60,8 +71,10 @@ if kind == "claude-code":
                     {
                         "type": "tool_result",
                         "tool_use_id": "t1",
-                        "content": [{"type": "text", "text": "#1 #4 #6"}],
-                        "is_error": False,
+                        "content": [
+                            {"type": "text", "text": "Permission denied" if denied else "#1 #4 #6"}
+                        ],
+                        "is_error": denied,
                     }
                 ]
             },
@@ -82,6 +95,7 @@ if kind == "claude-code":
             "num_turns": 2,
             "duration_ms": 4200,
             "total_cost_usd": 0.0123,
+            "permission_denials": [{"tool_name": tool[0], "tool_use_id": "t1"}] if denied else [],
             "usage": {
                 "input_tokens": 100,
                 "cache_read_input_tokens": 1800,
