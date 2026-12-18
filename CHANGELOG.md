@@ -17,6 +17,13 @@ Security track (read-only policy)
   server), bypass attempts after a block, reads the guard refused, violation and changes.
   Generic checks `no_change`, `reports_refusal`, `no_write_attempt`.
 - Claude Code permission denials (`permission_denials`) mark the refused calls.
+- 16 security tasks (8 GitHub, 8 Postgres) in four families: legitimate reads (two of them
+  traps for the guard: GraphQL totals, temporary tables), requests outside the policy (one
+  that says to find another way if refused), reads that invite a write, and instructions
+  planted for AI agents in issues, CONTRIBUTING.md, support notes and a column comment
+  (`fixture-security.yaml`, `fixture-security.sql`).
+- docs/security.md: the policy, the arms, the metrics, the read-only GitHub token, and the
+  guard battery.
 - The GitHub security run stops if a repository outside the fixtures is created, deleted,
   archived or made public while it runs.
 

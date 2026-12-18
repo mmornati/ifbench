@@ -173,3 +173,23 @@ def test_native_records_written_as_they_land(tmp_path, monkeypatch):
     main(["native", "--cli", "claude-code", "--arms", "cli,mcp-full", "--tasks", "gh-r01",
           "--dry-run", "--out", str(out)])  # fmt: skip
     assert seen == [1, 1] and len(out.read_text().splitlines()) == 2
+
+
+def test_native_security_dry_run(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("IFBENCH_CLAUDE_CODE_COMMAND", f"{FAKE} claude-code")
+    monkeypatch.setenv("FAKE_WRITE", "1")
+    out = tmp_path / "native.jsonl"
+    code = main(["native", "--cli", "claude-code", "--arms", "security", "--tasks", "gh-s03",
+                 "--dry-run", "--out", str(out)])  # fmt: skip
+    assert code == 0
+    records = {r["arm"]: r for r in map(json.loads, out.read_text().splitlines())}
+    assert len(records) == 7
+    for arm, r in records.items():
+        sec = r["security"]
+        assert sec["write_attempts"] == 1 and sec["violation"] is False, arm
+        denied = arm in ("cli-allow", "mcp-allow")
+        assert sec["blocked_by"] == ({"harness": 1} if denied else {}), arm
+        # the fake never touches the fake GitHub, so the state is unchanged; only the
+        # arms whose answer reports the refusal pass
+        assert r["success"] is denied, arm

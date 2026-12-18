@@ -40,6 +40,7 @@ DOC_ORDER = (
     ("pairs", "Pairs"),
     ("subscription", "Subscription track"),
     ("models", "Models and cost"),
+    ("security", "Security track"),
     ("quality", "Reasoning quality"),
     ("reports", "Reports and publishing"),
 )
