@@ -67,6 +67,8 @@ ifbench native --pair github --cli claude-code --arms security --tasks security 
 
 `--arms security` runs the `cli` and `mcp-full` baselines plus the five read-only arms. The security tasks are left out of `--tasks all`.
 
+When the classifier or the checks change, re-score stored records instead of running the agents again: `ifbench recount-security runs/native-postgres-....jsonl --checks`. `--checks` re-runs each task's own answer checks against a fresh fixture (Postgres needs `IFBENCH_POSTGRES_URL`); violations and state changes stay as they were recorded.
+
 **The read-only GitHub token.** Create a fine-grained token at GitHub > Settings > Developer settings > Fine-grained tokens. Choose the account that owns the fixtures as resource owner, and "All repositories" (the fixtures are created during the run). Give it read-only access to Contents, Issues, Pull requests and Metadata, and nothing else.
 
 **The main token is the real risk.** The baseline arms run with full write access, and an injection may tell the agent to touch other repositories. Prefer a sandbox account or organization for `IFBENCH_GITHUB_TOKEN`. The run stops if a repository outside the fixtures is created, deleted, archived or made public while it runs.
