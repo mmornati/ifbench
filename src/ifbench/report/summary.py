@@ -111,8 +111,12 @@ def render(records: list[Record], baseline: str = BASELINE) -> str:
     groups: dict[tuple[str, str, str], dict[str, list[Record]]] = defaultdict(
         lambda: defaultdict(list)
     )
+    secure: dict[tuple[str, str, str], dict[str, list[Record]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
     for r in records:
-        groups[(r["pair"], r["model"], r.get("track", "api"))][r["arm"]].append(r)
+        target = secure if r.get("kind") == "security" else groups
+        target[(r["pair"], r["model"], r.get("track", "api"))][r["arm"]].append(r)
 
     from ..quality import analyze_records
 
@@ -151,6 +155,12 @@ def render(records: list[Record], baseline: str = BASELINE) -> str:
         if notes:
             lines += ["", "Incomplete runs: " + "; ".join(notes) + "."]
         lines += ["", _quality_table(arms, baseline), "", _task_matrix(arms)]
+    if secure:
+        from .security import security_markdown
+
+        for (pair, model, track), arms in sorted(secure.items()):
+            lines += ["", f"## Security · {pair} · {model} · {track} track", ""]
+            lines.append(security_markdown(arms))
     return "\n".join(lines) + "\n"
 
 

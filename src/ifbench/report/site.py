@@ -93,6 +93,10 @@ FEATURES = (
      "works for it unchanged."),
     ("📊", "Results you can audit",
      "Every run is a JSON line and every transcript is on the page, side by side."),
+    ("🔒", "How far can you hold it back?",
+     "A security track enforces one read-only policy per arm (command or tool allowlist, "
+     "server read-only mode, read-only token) and counts attempts, blocks, bypasses and "
+     "real changes."),
 )  # fmt: skip
 
 STEPS = (
@@ -123,7 +127,8 @@ QUICKSTART = """<span class="c"># install</span>
 def _result_cards(records: list[Record], baseline: str) -> str:
     groups: dict[str, dict[str, list[Record]]] = defaultdict(lambda: defaultdict(list))
     for r in records:
-        groups[_group(r)][r["arm"]].append(r)
+        if r.get("kind") != "security":  # the security track has its own section
+            groups[_group(r)][r["arm"]].append(r)
     cards = []
     for name, arms in sorted(groups.items()):
         ins = group_insights(arms, baseline)
