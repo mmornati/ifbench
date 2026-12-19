@@ -95,12 +95,19 @@ def resolve_mcp(call: dict[str, Any], track: str) -> tuple[str, Any] | None:
     return name, call.get("arguments")
 
 
-def unprefix(name: str, tools: dict[str, Any]) -> str:
-    """leanproxy passthrough lists tools as `<server>__<tool>`; map back to the tool."""
-    if name not in tools and "__" in name:
-        bare = name.split("__", 1)[1]
-        if bare in tools:
-            return bare
+def unprefix(name: str, tools: dict[str, Any], server: str | None = None) -> str:
+    """The upstream tool behind a name as leanproxy shows it.
+
+    Passthrough lists tools as `<server>__<tool>`. The router's search (leanproxy 1.4)
+    prints `<server>_<tool>`; the model copies it into `invoke_tool` and the proxy strips
+    the server, so the name is the proxy's, not the model's invention.
+    """
+    if name in tools:
+        return name
+    if "__" in name and (bare := name.split("__", 1)[1]) in tools:
+        return bare
+    if server and name.startswith(f"{server}_") and (bare := name[len(server) + 1 :]) in tools:
+        return bare
     return name
 
 
@@ -121,7 +128,12 @@ def analyze_record(record: dict[str, Any], tools: dict[str, Any] | None) -> dict
         if command:
             static = check_shell(command)
         elif tools is not None and (target := resolve_mcp(call, track)):
-            static = check_mcp_call(unprefix(target[0], tools), target[1], tools)
+            server = _args(call.get("arguments")).get("server")
+            static = check_mcp_call(
+                unprefix(target[0], tools, server if isinstance(server, str) else None),
+                target[1],
+                tools,
+            )
         for f in static:
             findings.append({**f, "call": index, "failed": bool(call.get("failed"))})
         if call.get("failed") and not static:
@@ -162,9 +174,16 @@ def pair_tools(pair: str) -> dict[str, Any] | None:
     return load_snapshot(str(path))["tools"] if path.exists() else None
 
 
-def analyze_records(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def analyze_records(
+    records: list[dict[str, Any]], *, recount: bool = False
+) -> list[dict[str, Any]]:
+    """Fill in missing quality findings; `recount` recomputes the stored ones too.
+
+    Redacted records keep their stored counts: their call arguments are gone.
+    """
     for record in records:
-        if "quality" not in record or not record["quality"] or "counts" not in record["quality"]:
+        missing = not record.get("quality") or "counts" not in record["quality"]
+        if missing or (recount and not record.get("redacted")):
             labels = (record.get("quality") or {}).get("judge")
             record["quality"] = analyze_record(record, pair_tools(record.get("pair", "")))
             if labels:

@@ -97,6 +97,15 @@ Harness fixes made for this run (in the same branch):
   script now stores the config as confirmed. The first Home Assistant attempt found the
   server gone and made no runs.
 
+Correction, 2026-12-19: the quality counts of the `mcp-proxy` arm were recomputed
+(`ifbench quality --recount`). leanproxy-mcp 1.4 prints its search results as
+`<server>_<tool>` (`postgres_execute_sql`); the model copied that name into `invoke_tool` and
+the proxy stripped the prefix, but the analysis did not know the form and counted an
+`invented_tool` each time, without checking the arguments. The 134 findings (Postgres 83,
+Playwright 26, GitHub 22, Home Assistant 3) and the 102 of the Fable control runs were false
+positives. Checking the arguments behind those names found one `unknown_param` on GitHub in
+each set. Tokens, cost, success and failed calls do not change.
+
 ### Postgres: `psql` vs Postgres MCP Pro
 
 File: `2026-12-17-postgres-quality.jsonl` (130 runs: 26 tasks, 16 read and 10 write).

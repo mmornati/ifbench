@@ -7,7 +7,7 @@ import json
 import pytest
 
 from ifbench.quality import analyze_record
-from ifbench.quality.analyze import classify_runtime, pair_tools, resolve_mcp
+from ifbench.quality.analyze import analyze_records, classify_runtime, pair_tools, resolve_mcp
 from ifbench.quality.gh import check_shell, gh_invocations
 from ifbench.quality.judge import judge_prompt, judge_records, parse_labels
 from ifbench.quality.mcp import check_mcp_call
@@ -235,3 +235,41 @@ def test_passthrough_prefixed_names_resolve():
         record(arm="mcp-proxy-passthrough", calls=calls, track="subscription"), TOOLS
     )
     assert q["counts"] == {}
+
+
+def router_call(tool, server="github", **arguments):
+    return {
+        "tool": "mcp__github-proxy__invoke_tool",
+        "mcp": True,
+        "arguments": {"server": server, "tool": tool, "arguments": arguments},
+    }
+
+
+@pytest.mark.parametrize(
+    "call, expected",
+    [
+        (router_call("list_issues", owner="o", repo="r"), {}),
+        # the name leanproxy 1.4's search prints, copied by the model
+        (router_call("github_list_issues", owner="o", repo="r"), {}),
+        # the arguments behind a prefixed name are checked too
+        (router_call("github_list_issues", owner="o", repo="r", nope=1), {"unknown_param": 1}),
+        (router_call("github_get_issue_list"), {"invented_tool": 1}),
+        (router_call("gitlab_list_issues", owner="o", repo="r"), {"invented_tool": 1}),
+    ],
+)
+def test_router_prefixed_names_resolve(call, expected):
+    q = analyze_record(record(arm="mcp-proxy", calls=[call], track="subscription"), TOOLS)
+    assert q["counts"] == expected
+
+
+def test_recount_replaces_stored_counts_but_not_redacted_ones():
+    stale = {"counts": {"invented_tool": 1}, "judge": ["wrong_tool"]}
+    call = router_call("github_list_issues", owner="o", repo="r")
+    base = {"arm": "mcp-proxy", "calls": [call], "track": "subscription", "pair": "github"}
+    kept = analyze_records([record(**base, quality=dict(stale))])[0]
+    fresh = analyze_records([record(**base, quality=dict(stale))], recount=True)[0]
+    redacted = analyze_records([record(**base, quality=dict(stale), redacted=True)], recount=True)[
+        0
+    ]
+    assert kept["quality"]["counts"] == redacted["quality"]["counts"] == {"invented_tool": 1}
+    assert fresh["quality"]["counts"] == {} and fresh["quality"]["judge"] == ["wrong_tool"]
