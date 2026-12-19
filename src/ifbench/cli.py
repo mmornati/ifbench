@@ -203,7 +203,7 @@ def _cmd_quality(args: argparse.Namespace) -> int:
     from .record import read_jsonl
 
     records = [r for p in args.records for r in read_jsonl(Path(p))]
-    analyze_records(records)
+    analyze_records(records, recount=args.recount)
     if args.judge:
         from .quality.judge import judge_records
 
@@ -350,6 +350,11 @@ def build_parser() -> argparse.ArgumentParser:
     qual.add_argument("records", nargs="+", help="JSONL files")
     qual.add_argument("--out", required=True, help="JSONL with a quality field per run")
     qual.add_argument("--judge", help="Inspect model id for the judge, e.g. openai/gpt-6-luna")
+    qual.add_argument(
+        "--recount",
+        action="store_true",
+        help="recompute stored findings with the current checks (redacted runs keep theirs)",
+    )
     qual.add_argument("--all-runs", action="store_true", help="judge passing runs too")
     qual.set_defaults(fn=_cmd_quality)
 

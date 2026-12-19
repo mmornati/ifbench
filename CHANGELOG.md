@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Reasoning quality
+- Tool names that leanproxy's router shows as `<server>_<tool>` are resolved to the upstream
+  tool. They were counted as `invented_tool`, and their arguments were not checked.
+- `ifbench quality --recount` recomputes stored findings with the current checks. Redacted
+  records keep theirs. The published 2026-12-17 runs were recounted.
+
 Security track (read-only policy)
 - Five read-only arms, one mechanism each: `cli-allow` (Claude Code permission rules or the
   API shell's subcommand allowlist; for Postgres a read-only session default), `cli-token`
